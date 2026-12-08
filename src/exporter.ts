@@ -16,6 +16,8 @@ import {
   canEncodeAudio,
   getFirstEncodableAudioCodec,
   canEncodeVideo,
+  VideoSampleSink,
+  type VideoSample,
   type WrappedCanvas,
   type InputVideoTrack,
 } from 'mediabunny';
@@ -188,6 +190,8 @@ interface FeedSpec {
   total: number;
   /** Where in the clip output frame `f` comes from, looping. */
   timeAt(f: number): number;
+  /** Draw the whole frame into the slot, whatever size the decoder says it is (see `prepareClip`). */
+  whole: boolean;
   /** For the report: which slot, and whether its clip has been described yet. */
   label: string;
   described?: boolean;
@@ -202,9 +206,14 @@ async function openVideoFeed(
   s: SlotState,
   total: number,
   slot: number,
-  /** Where in the clip output frame `f` comes from. Defaults to looping the clip from its start. */
-  timeAt?: (f: number) => number,
+  opts: {
+    /** Where in the clip output frame `f` comes from. Defaults to looping the clip from its start. */
+    timeAt?: (f: number) => number;
+    /** The clip is already exactly the slot's picture: map all of it onto the slot, never crop. */
+    whole?: boolean;
+  } = {},
 ): Promise<VideoFeed> {
+  const { timeAt, whole = false } = opts;
   // Decode only the visible part, at the slot's size but never above the source's own resolution. Decoding the
   // whole zoomed frame could ask for a canvas far beyond iOS's ~16.7 MP limit (5× zoom at 2× output), which fails.
   const crop = visibleCrop(rect, media, s.t);
@@ -219,6 +228,7 @@ async function openVideoFeed(
     // Stay a hair inside the clip so the last frame is always found.
     timeAt: timeAt ?? ((f) => media.start + Math.min((f / FPS) % loopLen, Math.max(0, loopLen - 1 / (FPS * 4)))),
     label: `video ${slot + 1}`,
+    whole,
   };
 
   // Safari's hardware decoder can fail partway through a clip ("Decoding task failed"), seen with several iPhone
@@ -284,6 +294,41 @@ async function openDecoderSource(spec: FeedSpec, from: number): Promise<FrameSou
       spec.described = true;
       await describeTrack(spec, track).catch((e) => note(`${spec.label}: couldn't describe it: ${e}`));
     }
+    function* times() {
+      for (let f = from; f < spec.total; f++) yield spec.timeAt(f);
+    }
+    if (spec.whole) {
+      // A prepared clip is the slot's picture and nothing else, so each decoded frame is drawn whole into the slot.
+      // No crop or fit is worked out from the frame size the decoder reports: on iPhone that size can differ from
+      // the one encoded, and the collage came out ~1.6× too wide.
+      const samples = new VideoSampleSink(track).samplesAtTimestamps(times());
+      const { c, ctx } = makeCanvas(spec.width, spec.height);
+      let logged = false;
+      return {
+        async next() {
+          const r = await samples.next();
+          const sample = r.value as VideoSample | null | undefined;
+          if (!sample) return null; // no frame at this time: the feed keeps showing the last one
+          try {
+            const frame = sample.toCanvasImageSource();
+            if (!logged) {
+              logged = true;
+              const vf = frame as VideoFrame;
+              if ('codedWidth' in vf)
+                note(`${spec.label}: first frame ${vf.codedWidth}×${vf.codedHeight} coded, ${vf.displayWidth}×${vf.displayHeight} display`);
+            }
+            ctx.drawImage(frame, 0, 0, spec.width, spec.height);
+          } finally {
+            sample.close();
+          }
+          return c;
+        },
+        async close() {
+          await samples.return?.(undefined).catch(() => {});
+          input.dispose?.();
+        },
+      };
+    }
     const sink = new CanvasSink(track, {
       crop: spec.crop,
       width: spec.width,
@@ -293,9 +338,6 @@ async function openDecoderSource(spec: FeedSpec, from: number): Promise<FrameSou
       fit: 'cover',
       poolSize: 3,
     });
-    function* times() {
-      for (let f = from; f < spec.total; f++) yield spec.timeAt(f);
-    }
     const it = sink.canvasesAtTimestamps(times());
     return {
       async next() {
@@ -316,19 +358,29 @@ async function openDecoderSource(spec: FeedSpec, from: number): Promise<FrameSou
 
 async function describeTrack(spec: FeedSpec, track: InputVideoTrack) {
   const m = spec.media;
-  const [codec, stats, color, hdr] = await Promise.all([
+  const [codec, stats, color, hdr, sw, sh, dw, dh, par, config] = await Promise.all([
     track.getCodecParameterString(),
     track.computePacketStats(90),
     track.getColorSpace(),
     track.hasHighDynamicRange(),
+    track.getSquarePixelWidth(),
+    track.getSquarePixelHeight(),
+    track.getDisplayWidth(),
+    track.getDisplayHeight(),
+    track.getPixelAspectRatio(),
+    track.getDecoderConfig().catch(() => null),
   ]);
+  // Sizes as the file and the decoder see them: a picture that comes out the wrong shape starts with these disagreeing.
+  const aspect =
+    config?.displayAspectWidth && config.displayAspectHeight ? `, decoder aspect ${config.displayAspectWidth}:${config.displayAspectHeight}` : '';
   note(
     `${spec.label}: ${m.file.type || '?'} ${(m.file.size / 1e6).toFixed(1)} MB, ${codec ?? track.codec}, ` +
-      `${track.codedWidth}×${track.codedHeight} coded, ${m.w}×${m.h} shown, rotation ${track.rotation}, ` +
+      `${track.codedWidth}×${track.codedHeight} coded, ${m.w}×${m.h} shown, track ${sw}×${sh} square / ${dw}×${dh} display, ` +
+      `pixel aspect ${par.num}:${par.den}${aspect}, rotation ${track.rotation}, ` +
       `${stats.averagePacketRate.toFixed(1)} fps, ${(stats.averageBitrate / 1e6).toFixed(1)} Mbps, ` +
       `${m.duration.toFixed(2)} s from ${m.start.toFixed(2)} s, ${hdr ? 'HDR' : 'SDR'} ` +
       `(${color.primaries ?? '?'}/${color.transfer ?? '?'}/${color.matrix ?? '?'}), ` +
-      `decoding ${spec.crop.width}×${spec.crop.height} → ${spec.width}×${spec.height}`,
+      (spec.whole ? `decoding whole frames → ${spec.width}×${spec.height}` : `decoding ${spec.crop.width}×${spec.crop.height} → ${spec.width}×${spec.height}`),
   );
 }
 
@@ -399,8 +451,11 @@ async function openElementSource(spec: FeedSpec, from: number): Promise<FrameSou
         // The crop is in display pixels of the size mediabunny reported; scale it if the element's differs.
         const kx = (v.videoWidth || spec.media.w) / spec.media.w;
         const ky = (v.videoHeight || spec.media.h) / spec.media.h;
-        const { left, top, width, height } = spec.crop;
-        ctx.drawImage(v, left * kx, top * ky, width * kx, height * ky, 0, 0, spec.width, spec.height);
+        if (spec.whole) ctx.drawImage(v, 0, 0, spec.width, spec.height);
+        else {
+          const { left, top, width, height } = spec.crop;
+          ctx.drawImage(v, left * kx, top * ky, width * kx, height * ky, 0, 0, spec.width, spec.height);
+        }
         return c;
       },
       close,
@@ -675,7 +730,10 @@ async function encodeVideo(
         // the sound does), taking the frame shown at that moment, so picture and sound can't drift apart.
         const loopLen = loopLength(s.media!);
         const at = (f: number) => (Math.min(p.frames - 1, Math.floor(((f / FPS) % loopLen) * FPS + 1e-6)) + 0.5) / FPS;
-        feeds[i] = await openVideoFeed(p.media, scaleRect(rects[i], k), { media: p.media, t: IDENTITY }, total, i, at);
+        feeds[i] = await openVideoFeed(p.media, scaleRect(rects[i], k), { media: p.media, t: IDENTITY }, total, i, {
+          timeAt: at,
+          whole: true,
+        });
       } else if (s.media?.kind === 'video') feeds[i] = await openVideoFeed(s.media, scaleRect(rects[i], k), s, total, i);
     }
     // Feed both tracks concurrently — the muxer interleaves them and applies backpressure. Wait for both to stop
