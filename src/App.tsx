@@ -134,8 +134,8 @@ export default function App() {
   const [count, setCount] = useState<Count>(3);
   const [formatId, setFormatId] = useState<FormatId>('story');
   const [saved] = useState(loadTemplate);
-  const [pickCount, setPickCount] = useState<Count | null>(saved.count);
-  const [pickFormat, setPickFormat] = useState<FormatId | null>(saved.format);
+  const [pickCount, setPickCount] = useState<Count | null>(saved.count ?? 3); // first visit: a sensible start, so Start works at once
+  const [pickFormat, setPickFormat] = useState<FormatId | null>(saved.format ?? 'story');
   const [pickNote, setPickNote] = useState<TemplateNote | null>(null);
   const pickTemplate = (c: Count | null, f: FormatId | null, tapped: 'count' | 'format') => {
     const fit = fitTemplate(c, f, tapped);
@@ -711,28 +711,41 @@ export default function App() {
           </div>
         </div>
         <main className="pick" inert={installOpen}>
-          <CountSeg
-            className="pick-seg"
-            count={pickCount}
-            formatId={pickFormat ?? 'story'}
-            adjusted={pickNote?.changed === 'count'}
-            onPick={(c) => pickTemplate(c, pickFormat, 'count')}
-          />
-          <div className="pick-row" role="group" aria-label="Format">
-            {(Object.keys(FORMATS) as FormatId[]).map((f) => (
-              <button
-                key={f}
-                className={optionClass(pickFormat === f, pickNote?.changed === 'format')}
-                onClick={() => pickTemplate(pickCount, f, 'format')}
-                aria-pressed={pickFormat === f}
-              >
-                <MiniLayout count={Math.min(pickCount ?? 1, maxCount(FORMATS[f])) as Count} formatId={f} />
-                <span className="option-text">
-                  <span className="option-label">{FORMATS[f].label}</span>
-                  <span className="option-sub">up to {maxCount(FORMATS[f])} cards</span>
-                </span>
-              </button>
-            ))}
+          {/* The template, drawn as big as the screen allows: the spare height goes here, not into blank bands. */}
+          <div className="pick-preview" aria-hidden="true">
+            <MiniLayout count={pickCount ?? 3} formatId={pickFormat ?? 'story'} />
+          </div>
+          {/* The choices sit low, above Start, where a thumb reaches. */}
+          <div className="pick-controls">
+            <CountSeg
+              className="pick-seg"
+              count={pickCount}
+              formatId={pickFormat ?? 'story'}
+              adjusted={pickNote?.changed === 'count'}
+              onPick={(c) => pickTemplate(c, pickFormat, 'count')}
+            />
+            <div className="seg count-seg pick-seg frame-seg" role="group" aria-label="Frame">
+              <span className="seg-label" aria-hidden="true">
+                Frame
+              </span>
+              {(Object.keys(FORMATS) as FormatId[]).map((f) => {
+                const on = pickFormat === f;
+                return (
+                  <button
+                    key={f}
+                    className={`${on ? 'on' : ''}${on && pickNote?.changed === 'format' ? ' adjusted' : ''}`}
+                    onClick={() => pickTemplate(pickCount, f, 'format')}
+                    aria-pressed={on}
+                    aria-label={`${FORMATS[f].label}, up to ${maxCount(FORMATS[f])} cards`}
+                  >
+                    {FORMATS[f].label}
+                    <span className="seg-tag" aria-hidden="true">
+                      up to {maxCount(FORMATS[f])}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </main>
         {/* Says why a choice moved on its own. Always in the DOM (and a fixed height), so it's announced and nothing shifts. */}
@@ -1278,8 +1291,6 @@ function timeLeft(p: number, start: number) {
   const left = (elapsed * (1 - p)) / p;
   return left >= 90 ? `about ${Math.round(left / 60)} min left · ` : `about ${Math.max(1, Math.round(left))}s left · `;
 }
-
-const optionClass = (on: boolean, adjusted = false) => `option${on ? ' on' : ''}${on && adjusted ? ' adjusted' : ''}`;
 
 /**
  * The card-count choice, on the start screen and in the editor's Cards sheet: one segmented row, every count in

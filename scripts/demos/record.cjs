@@ -90,9 +90,14 @@ addEventListener('DOMContentLoaded', () => {
   await record('start', async () => {
     await p.reload();
     await wait(2600);
-    await tap(p.getByText('3 cards'));
+    // The preview redraws on every tap. 3:4 with 5 cards picked shows the "last tap wins" note.
+    await tap(p.getByRole('button', { name: /^5 cards/ }));
     await wait(1100);
-    await tap(p.getByText('9:16').first());
+    await tap(p.getByRole('button', { name: /^3:4/ }));
+    await wait(1700);
+    await tap(p.getByRole('button', { name: /^9:16/ }));
+    await wait(900);
+    await tap(p.getByRole('button', { name: '3 cards', exact: true }));
     await wait(1300);
     await tap(p.getByRole('button', { name: 'Start' }));
     await wait(1200);
