@@ -19,6 +19,7 @@ import {
 } from './layout';
 import { STALE_APP, importFresh, isStale, reloadToUpdate } from './stale';
 import { watchForUpdates } from './update';
+import { TemplatePreview } from './TemplatePreview';
 import { loadMedia, releaseMedia, type Media } from './media';
 import { Trimmer } from './Trimmer';
 import { diagReport, diagStart } from './diag';
@@ -719,7 +720,7 @@ export default function App() {
         <main className="pick" inert={installOpen}>
           {/* The template, drawn as big as the screen allows: the spare height goes here, not into blank bands. */}
           <div className="pick-preview" aria-hidden="true">
-            <MiniLayout count={pickCount ?? 3} formatId={pickFormat ?? 'story'} />
+            <TemplatePreview count={pickCount ?? 3} formatId={pickFormat ?? 'story'} />
           </div>
           {/* The choices sit low, above Start, where a thumb reaches. */}
           <div className="pick-controls">
@@ -1160,7 +1161,7 @@ export default function App() {
           <p className="sheet-title">Cards</p>
           {/* The draft, drawn: what Done will make. */}
           <div className="cards-preview" aria-hidden="true">
-            <MiniLayout count={cardsDraft.count} formatId={cardsDraft.format} />
+            <TemplatePreview count={cardsDraft.count} formatId={cardsDraft.format} />
           </div>
           <CountSeg
             className="cards-seg"
@@ -1351,29 +1352,6 @@ function CountSeg(p: {
           </button>
         );
       })}
-    </div>
-  );
-}
-
-function MiniLayout({ count, formatId }: { count: Count; formatId: FormatId }) {
-  const f = FORMATS[formatId];
-  const rects = computeSlots(f, defaultLayout(count, formatId));
-  const gap = 14;
-  return (
-    <div className="mini-box">
-      <svg viewBox={`0 0 ${f.w} ${f.h}`} className="mini" aria-hidden="true">
-        {rects.map((r, i) => (
-          <rect
-            key={i}
-            x={0}
-            y={r.y + (i === 0 ? 0 : gap / 2)}
-            width={f.w}
-            height={r.h - (i > 0 ? gap / 2 : 0) - (i < count - 1 ? gap / 2 : 0)}
-            rx={36}
-            className={`tile t${i}`}
-          />
-        ))}
-      </svg>
     </div>
   );
 }

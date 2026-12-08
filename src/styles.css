@@ -139,7 +139,6 @@ button:not(:disabled):active { transform: scale(0.97); }
 }
 /* Takes every spare pixel of height, so a tall phone gets a bigger preview instead of blank bands. */
 .pick-preview { flex: 1; min-height: 0; display: flex; padding: 4px 0 16px; }
-.pick-preview .tile { fill: var(--tile-on); }
 .pick-controls { flex: none; display: flex; flex-direction: column; gap: 8px; }
 .pick > :nth-child(1) { animation: rise 0.5s 0.04s var(--ease-out) both; }
 .pick > :nth-child(2) { animation: rise 0.5s 0.08s var(--ease-out) both; }
@@ -150,9 +149,10 @@ button:not(:disabled):active { transform: scale(0.97); }
   animation: rise 0.5s 0.12s var(--ease-out) both;
 }
 .start-btn:disabled { background: var(--disabled-bg); color: var(--disabled-text); cursor: default; box-shadow: none; }
-.mini-box { flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; }
-.mini { height: 100%; width: auto; max-width: 100%; display: block; }
-.tile { fill: var(--tile); transition: fill 0.2s; }
+/* The template preview (start screen and Cards sheet). TemplatePreview.tsx moves the frame and cards on springs. */
+.tp { flex: 1; min-height: 0; min-width: 0; display: flex; align-items: center; justify-content: center; }
+.tp-frame { position: relative; flex: none; }
+.tp-tile { position: absolute; left: 0; right: 0; background: var(--tile-on); }
 /* Cards and Frame: segmented rows, every choice in view. The preview above draws the result. */
 .seg.count-seg { flex: none; height: 52px; padding: 3px; border-radius: 12px; }
 .seg.count-seg .seg-label { font-size: 13px; padding: 0 10px 0 12px; }
@@ -522,7 +522,6 @@ button.wide { width: 100%; padding: 13px; min-height: 46px; }
 
 /* The Cards sheet in the editor: the start screen's choices, smaller */
 .cards-preview { height: 120px; width: 100%; display: flex; }
-.cards-preview .tile { fill: var(--tile-on); }
 .seg.cards-seg { width: 100%; height: 48px; }
 .sheet .cards-seg button { height: 42px; font-size: 15px; }
 .sheet .cards-seg button.on.adjusted { background: color-mix(in srgb, var(--accent) 9%, var(--surface)); }
