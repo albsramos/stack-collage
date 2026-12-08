@@ -109,7 +109,7 @@ button:not(:disabled):active { transform: scale(0.97); }
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
-/* ---------- start screen: heading and orb, two rows of cards, Start ---------- */
+/* ---------- start screen: heading and orb, one big preview, Cards and Frame, Start ---------- */
 .start {
   background: var(--bg);
   padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
@@ -130,42 +130,25 @@ button:not(:disabled):active { transform: scale(0.97); }
 .pick-sub { margin: 6px 0 0; font-size: 14px; color: var(--muted); letter-spacing: -0.005em; }
 .pick {
   flex: 1; min-height: 0; width: 100%; max-width: 440px; margin: 0 auto;
-  display: flex; flex-direction: column; justify-content: center; gap: 10px;
+  display: flex; flex-direction: column;
 }
-.pick-row { flex: 0 1 380px; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+/* Takes every spare pixel of height, so a tall phone gets a bigger preview instead of blank bands. */
+.pick-preview { flex: 1; min-height: 0; display: flex; padding: 4px 0 16px; }
+.pick-preview .tile { fill: var(--tile-on); }
+.pick-controls { flex: none; display: flex; flex-direction: column; gap: 8px; }
 .pick > :nth-child(1) { animation: rise 0.5s 0.04s var(--ease-out) both; }
 .pick > :nth-child(2) { animation: rise 0.5s 0.08s var(--ease-out) both; }
 .start-btn {
-  flex: none; width: 100%; max-width: 440px; margin: 16px auto 0; height: 50px; border-radius: 12px; border: 0;
+  flex: none; width: 100%; max-width: 440px; margin: 6px auto 0; height: 50px; border-radius: 12px; border: 0;
   background: var(--accent); color: var(--on-accent); font-size: 15px; font-weight: 600; letter-spacing: -0.01em;
   cursor: pointer; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 2px rgba(0, 0, 0, 0.1);
   animation: rise 0.5s 0.12s var(--ease-out) both;
 }
 .start-btn:disabled { background: var(--disabled-bg); color: var(--disabled-text); cursor: default; box-shadow: none; }
-.option {
-  position: relative; flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; align-items: center;
-  justify-content: center; gap: 12px; padding: 16px; background: var(--surface); border: 0; border-radius: 16px;
-  box-shadow: var(--shadow-sm); cursor: pointer;
-  transition: transform 0.16s var(--ease-out), box-shadow 0.2s var(--ease-out), background-color 0.2s;
-}
-.option.on { box-shadow: 0 0 0 1.5px var(--accent), 0 4px 16px -6px rgba(31, 61, 255, 0.35); background: var(--surface); }
-.option.on::after {
-  /* a small lit check in the corner: the choice reads at a glance, not only by colour */
-  content: ''; position: absolute; top: 10px; right: 10px; width: 6px; height: 6px; border-radius: 1px; background: var(--accent);
-  animation: pop-in 0.25s var(--ease-out);
-}
-.option.on .tile { fill: var(--tile-on); }
-.option.on .option-label { color: var(--text); }
 .mini-box { flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; }
 .mini { height: 100%; width: auto; max-width: 100%; display: block; }
 .tile { fill: var(--tile); transition: fill 0.2s; }
-@media (hover: hover) {
-  .option:not(.on):hover { box-shadow: 0 0 0 1px var(--line-strong), 0 2px 8px -4px rgba(0, 0, 0, 0.12); }
-}
-.option-label { font-size: 13px; font-weight: 500; color: var(--muted); letter-spacing: -0.005em; }
-.option-text { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.option-sub { font: 500 11px/1 var(--mono); color: var(--muted); }
-/* Card count: one segmented row, every choice in view. The frame cards below draw the result. */
+/* Cards and Frame: segmented rows, every choice in view. The preview above draws the result. */
 .seg.count-seg { flex: none; height: 52px; padding: 3px; border-radius: 12px; }
 .seg.count-seg .seg-label { font-size: 13px; padding: 0 10px 0 12px; }
 .seg.count-seg button { position: relative; flex: 1 1 0; height: 46px; border-radius: 9px; font-size: 16px; line-height: 1; }
@@ -173,9 +156,12 @@ button:not(:disabled):active { transform: scale(0.97); }
 .seg.count-seg button.on.adjusted { background: color-mix(in srgb, var(--accent) 9%, var(--surface)); }
 /* Hangs under the number without moving it, so every count stays centred. */
 .seg-tag { position: absolute; left: 0; right: 0; bottom: 5px; font: 500 9px/1 var(--mono); color: var(--muted); letter-spacing: 0; }
-.option.adjusted { background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+/* Same label width on both rows, so the two tracks line up. */
+.pick-seg .seg-label { flex: none; width: 64px; box-sizing: border-box; }
+/* The frame's limit always hangs under its label; lift the label to make room. */
+.frame-seg button { padding-bottom: 9px; }
 .pick-note {
-  flex: none; height: 40px; width: 100%; max-width: 440px; margin: 10px auto 0; display: flex; align-items: center;
+  flex: none; height: 40px; width: 100%; max-width: 440px; margin: 6px auto 0; display: flex; align-items: center;
   justify-content: center; gap: 8px; font-size: 13px; color: var(--text); text-align: center; letter-spacing: -0.005em;
 }
 .pick-note svg { flex: none; color: var(--accent-text); }
@@ -550,19 +536,24 @@ html, body { transition: background-color 0.2s; }
     grid-column: 2; grid-row: 2; max-height: none; margin: 0; margin-bottom: calc(-1 * env(safe-area-inset-bottom));
     box-shadow: -1px 0 0 var(--line); border-radius: 20px 0 0 0;
   }
-  /* Cards on top, full width; the frame cards below lie on their side (preview, then label) to fit the height. */
-  .pick { max-width: 600px; gap: 8px; }
+  /* Too short to stack: the preview gets its own column at full height; heading, choices and Start sit beside it. */
+  .start {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 440px); grid-template-rows: 1fr repeat(5, auto) 1fr;
+    column-gap: 28px;
+  }
+  .start .pick { display: contents; }
+  .pick-preview { grid-column: 1; grid-row: 1 / -1; padding: 0; }
+  .pick-head { grid-column: 2; grid-row: 2; margin: 0 0 12px; }
+  .pick-controls { grid-column: 2; grid-row: 3; }
+  .pick-note { grid-column: 2; grid-row: 4; }
+  .start-btn { grid-column: 2; grid-row: 5; }
+  .install-link { grid-column: 2; grid-row: 6; justify-self: center; }
   .seg.count-seg { height: 44px; }
   .seg.count-seg button { height: 38px; }
   .seg-tag { bottom: 2px; }
-  .pick-row { flex: 1 1 auto; }
-  .pick-row .option { flex-direction: row; justify-content: center; gap: 16px; padding: 8px 16px; }
-  .pick-row .mini-box { flex: none; width: auto; height: 100%; }
-  .pick-row .option-text { align-items: flex-start; }
-  .option-label, .option-sub { white-space: nowrap; }
+  .frame-seg button { padding-bottom: 7px; }
   .pick-note { height: 30px; margin-top: 6px; }
   .start-btn { margin-top: 8px; }
-  .pick-head { margin: 12px auto 10px; }
   .editor .tools { grid-template-rows: auto auto; max-width: none; }
   .editor .slot-a { flex-wrap: wrap; }
   /* The frame is narrow here (a 9:16 story is ~170px wide): keep the compact action bar */
