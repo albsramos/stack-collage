@@ -19,6 +19,7 @@ import {
 } from './layout';
 import { STALE_APP, importFresh, isStale, reloadToUpdate } from './stale';
 import { watchForUpdates } from './update';
+import { TemplatePreview } from './TemplatePreview';
 import { loadMedia, releaseMedia, type Media } from './media';
 import { Trimmer } from './Trimmer';
 import { diagReport, diagStart } from './diag';
@@ -1351,64 +1352,6 @@ function CountSeg(p: {
           </button>
         );
       })}
-    </div>
-  );
-}
-
-/**
- * The template, drawn as big as its box allows. Changing the cards or the frame springs it into the new shape:
- * the frame's width and height, every card's place and size, cards growing in from the bottom or shrinking away
- * into it. All five cards are always there, the unused ones flat at the bottom,
- * so every change, either way, is one smooth move.
- */
-function TemplatePreview({ count, formatId }: { count: Count; formatId: FormatId }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
-  // Measured before the first paint, then followed; until it's measured nothing animates (no growing from 0).
-  const [live, setLive] = useState(false);
-  useLayoutEffect(() => {
-    const el = box.current!;
-    const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight });
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    const id = requestAnimationFrame(() => requestAnimationFrame(() => setLive(true)));
-    return () => {
-      ro.disconnect();
-      cancelAnimationFrame(id);
-    };
-  }, []);
-  // A little wiggle on every change; two names so the same animation can start again.
-  const [wiggle, setWiggle] = useState(0);
-  const first = useRef(true);
-  useEffect(() => {
-    if (first.current) first.current = false;
-    else setWiggle((n) => n + 1);
-  }, [count, formatId]);
-
-  const f = FORMATS[formatId];
-  const aspect = f.w / f.h;
-  const fw = size ? Math.min(size.w, size.h * aspect) : 0;
-  const fh = fw / aspect;
-  const rects = computeSlots(f, defaultLayout(count, formatId));
-  const gap = Math.max(2, (fw * 14) / 1080);
-  return (
-    <div className={`tp${live ? ' live' : ''}`} ref={box} aria-hidden="true">
-      <div
-        className={`tp-frame${wiggle ? (wiggle % 2 ? ' wiggle-a' : ' wiggle-b') : ''}`}
-        style={{ width: fw, height: fh, ['--r' as string]: `${Math.max(3, (fw * 36) / 1080)}px` }}
-      >
-        {Array.from({ length: MAX_SLOTS }, (_, i) => {
-          const r = rects[i];
-          const style: React.CSSProperties = r
-            ? {
-                top: (r.y / f.h) * fh + (i > 0 ? gap / 2 : 0),
-                height: (r.h / f.h) * fh - (i > 0 ? gap / 2 : 0) - (i < count - 1 ? gap / 2 : 0),
-              }
-            : { top: fh, height: 0, opacity: 0 };
-          return <div key={i} className="tp-tile" style={{ ...style, ['--i' as string]: i }} />;
-        })}
-      </div>
     </div>
   );
 }
