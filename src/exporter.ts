@@ -4,7 +4,6 @@ import {
   AudioBufferSource,
   BlobSource,
   BufferTarget,
-  CanvasSink,
   CanvasSource,
   Input,
   Mp4OutputFormat,
@@ -18,7 +17,6 @@ import {
   canEncodeVideo,
   VideoSampleSink,
   type VideoSample,
-  type WrappedCanvas,
   type InputVideoTrack,
 } from 'mediabunny';
 import { IDENTITY, clamp, computeSlots, mediaRect, type Format, type LayoutOpts, type Rect, type Transform } from './layout';
@@ -176,6 +174,43 @@ function visibleCrop(rect: Rect, m: Media, t: Transform) {
   };
 }
 
+/**
+ * Draw a whole picture into `place` on the canvas, fitted inside it without stretching (as the editor's <video>,
+ * object-fit: contain), turned by `rotation` degrees clockwise. The canvas edges crop it. With `place` null the
+ * picture fills the canvas exactly (a prepared clip, which is already the slot's picture).
+ */
+function drawPicture(
+  ctx: CanvasRenderingContext2D,
+  src: CanvasImageSource,
+  w: number,
+  h: number,
+  rotation: number,
+  place: Rect | null,
+) {
+  const { width: cw, height: ch } = ctx.canvas;
+  const turned = rotation % 180 !== 0;
+  let p: Rect;
+  if (!place) p = { x: 0, y: 0, w: cw, h: ch };
+  else {
+    const a = turned ? h / w : w / h; // the upright picture's shape
+    p = a > place.w / place.h
+      ? { x: place.x, y: place.y + (place.h - place.w / a) / 2, w: place.w, h: place.w / a }
+      : { x: place.x + (place.w - place.h * a) / 2, y: place.y, w: place.h * a, h: place.h };
+    // Only reached if the stated and real shapes differ: the editor shows black bars there too.
+    if (p.w < place.w - 0.5 || p.h < place.h - 0.5) {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, cw, ch);
+    }
+  }
+  ctx.save();
+  ctx.translate(p.x + p.w / 2, p.y + p.h / 2);
+  if (rotation) ctx.rotate((rotation * Math.PI) / 180);
+  // The five-argument drawImage maps the whole source onto the box, whatever size the browser thinks it is.
+  if (turned) ctx.drawImage(src, -p.h / 2, -p.w / 2, p.h, p.w);
+  else ctx.drawImage(src, -p.w / 2, -p.h / 2, p.w, p.h);
+  ctx.restore();
+}
+
 /** Frames for one slot, already cropped to the slot's visible area, from frame `from` onwards. */
 interface FrameSource {
   next(): Promise<CanvasImageSource | null>;
@@ -187,6 +222,8 @@ interface FeedSpec {
   crop: ReturnType<typeof visibleCrop>;
   width: number;
   height: number;
+  /** Where the whole picture goes on the `width`×`height` canvas: the same box the editor gives its <video>. */
+  place: Rect;
   total: number;
   /** Where in the clip output frame `f` comes from, looping. */
   timeAt(f: number): number;
@@ -219,11 +256,17 @@ async function openVideoFeed(
   const crop = visibleCrop(rect, media, s.t);
   const k = Math.min(1, crop.width / rect.w);
   const loopLen = loopLength(media);
+  const width = Math.max(2, Math.round(rect.w * k));
+  const height = Math.max(2, Math.round(rect.h * k));
+  const d = mediaRect({ x: 0, y: 0, w: rect.w, h: rect.h }, media.w, media.h, s.t);
+  const kx = width / rect.w;
+  const ky = height / rect.h;
   const spec: FeedSpec = {
     media,
     crop,
-    width: Math.max(2, Math.round(rect.w * k)),
-    height: Math.max(2, Math.round(rect.h * k)),
+    width,
+    height,
+    place: { x: d.x * kx, y: d.y * ky, w: d.w * kx, h: d.h * ky },
     total,
     // Stay a hair inside the clip so the last frame is always found.
     timeAt: timeAt ?? ((f) => media.start + Math.min((f / FPS) % loopLen, Math.max(0, loopLen - 1 / (FPS * 4)))),
@@ -297,56 +340,41 @@ async function openDecoderSource(spec: FeedSpec, from: number): Promise<FrameSou
     function* times() {
       for (let f = from; f < spec.total; f++) yield spec.timeAt(f);
     }
-    if (spec.whole) {
-      // A prepared clip is the slot's picture and nothing else, so each decoded frame is drawn whole into the slot.
-      // No crop or fit is worked out from the frame size the decoder reports: on iPhone that size can differ from
-      // the one encoded, and the collage came out ~1.6× too wide.
-      const samples = new VideoSampleSink(track).samplesAtTimestamps(times());
-      const { c, ctx } = makeCanvas(spec.width, spec.height);
-      let logged = false;
-      return {
-        async next() {
-          const r = await samples.next();
-          const sample = r.value as VideoSample | null | undefined;
-          if (!sample) return null; // no frame at this time: the feed keeps showing the last one
-          try {
-            const frame = sample.toCanvasImageSource();
-            if (!logged) {
-              logged = true;
-              const vf = frame as VideoFrame;
-              if ('codedWidth' in vf)
-                note(`${spec.label}: first frame ${vf.codedWidth}×${vf.codedHeight} coded, ${vf.displayWidth}×${vf.displayHeight} display`);
-            }
-            ctx.drawImage(frame, 0, 0, spec.width, spec.height);
-          } finally {
-            sample.close();
-          }
-          return c;
-        },
-        async close() {
-          await samples.return?.(undefined).catch(() => {});
-          input.dispose?.();
-        },
-      };
-    }
-    const sink = new CanvasSink(track, {
-      crop: spec.crop,
-      width: spec.width,
-      height: spec.height,
-      // 'cover', not 'fill': the crop already has the slot's shape, but if the decoder's frames don't match the
-      // track's stated size (seen on iPhone), a hair is cropped off instead of the picture being stretched.
-      fit: 'cover',
-      poolSize: 3,
-    });
-    const it = sink.canvasesAtTimestamps(times());
+    // Each frame is drawn whole (rotated as the file says) into the box the editor shows it in, and the slot's
+    // edges cut off the rest. No crop is worked out from the frame's stated size: on iPhone, decoded frames can be
+    // another size than the file states, and Safari then drew a taller band of the picture squeezed into the slot.
+    const samples = new VideoSampleSink(track).samplesAtTimestamps(times());
+    const { c, ctx } = makeCanvas(spec.width, spec.height);
+    let logged = false;
     return {
       async next() {
-        const r = await it.next();
-        const w = r.value as WrappedCanvas | null | undefined;
-        return w ? (w.canvas as CanvasImageSource) : null;
+        const r = await samples.next();
+        const sample = r.value as VideoSample | null | undefined;
+        if (!sample) return null; // no frame at this time: the feed keeps showing the last one
+        try {
+          const frame = sample.toCanvasImageSource();
+          const vf = frame as VideoFrame;
+          const fw = 'displayWidth' in vf ? vf.displayWidth : (frame as OffscreenCanvas).width;
+          const fh = 'displayHeight' in vf ? vf.displayHeight : (frame as OffscreenCanvas).height;
+          let rotation = sample.rotation;
+          // A decoder that already turned the picture upright: don't turn it again.
+          const upright = Math.abs(fw / fh - spec.media.w / spec.media.h) < Math.abs(fh / fw - spec.media.w / spec.media.h);
+          if (rotation % 180 !== 0 && upright && Math.abs(fw - fh) > 2) rotation = 0;
+          if (!logged) {
+            logged = true;
+            note(
+              `${spec.label}: first frame ${'codedWidth' in vf ? `${vf.codedWidth}×${vf.codedHeight} coded, ` : ''}` +
+                `${fw}×${fh} display, rotation ${sample.rotation}${rotation !== sample.rotation ? ' (already applied by the decoder)' : ''}`,
+            );
+          }
+          drawPicture(ctx, frame, fw, fh, rotation, spec.whole ? null : spec.place);
+        } finally {
+          sample.close();
+        }
+        return c;
       },
       async close() {
-        await it.return?.(undefined).catch(() => {});
+        await samples.return?.(undefined).catch(() => {});
         input.dispose?.();
       },
     };
@@ -380,7 +408,7 @@ async function describeTrack(spec: FeedSpec, track: InputVideoTrack) {
       `${stats.averagePacketRate.toFixed(1)} fps, ${(stats.averageBitrate / 1e6).toFixed(1)} Mbps, ` +
       `${m.duration.toFixed(2)} s from ${m.start.toFixed(2)} s, ${hdr ? 'HDR' : 'SDR'} ` +
       `(${color.primaries ?? '?'}/${color.transfer ?? '?'}/${color.matrix ?? '?'}), ` +
-      (spec.whole ? `decoding whole frames → ${spec.width}×${spec.height}` : `decoding ${spec.crop.width}×${spec.crop.height} → ${spec.width}×${spec.height}`),
+      (spec.whole ? `whole frames → ${spec.width}×${spec.height}` : `showing ${spec.crop.width}×${spec.crop.height} of it → ${spec.width}×${spec.height}`),
   );
 }
 
@@ -448,14 +476,8 @@ async function openElementSource(spec: FeedSpec, from: number): Promise<FrameSou
             if (!shown) useFrameCallback = false;
           }
         }
-        // The crop is in display pixels of the size mediabunny reported; scale it if the element's differs.
-        const kx = (v.videoWidth || spec.media.w) / spec.media.w;
-        const ky = (v.videoHeight || spec.media.h) / spec.media.h;
-        if (spec.whole) ctx.drawImage(v, 0, 0, spec.width, spec.height);
-        else {
-          const { left, top, width, height } = spec.crop;
-          ctx.drawImage(v, left * kx, top * ky, width * kx, height * ky, 0, 0, spec.width, spec.height);
-        }
+        // The element shows the picture upright, at its own size: draw it whole, like the decoder path.
+        drawPicture(ctx, v, v.videoWidth || spec.media.w, v.videoHeight || spec.media.h, 0, spec.whole ? null : spec.place);
         return c;
       },
       close,
