@@ -168,12 +168,11 @@ button:not(:disabled):active { transform: scale(0.97); }
 /* Card count: one segmented row, every choice in view. The frame cards below draw the result. */
 .seg.count-seg { flex: none; height: 52px; padding: 3px; border-radius: 12px; }
 .seg.count-seg .seg-label { font-size: 13px; padding: 0 10px 0 12px; }
-.seg.count-seg button {
-  flex: 1 1 0; height: 46px; border-radius: 9px; font-size: 16px; flex-direction: column; gap: 3px; line-height: 1;
-}
+.seg.count-seg button { position: relative; flex: 1 1 0; height: 46px; border-radius: 9px; font-size: 16px; line-height: 1; }
 /* Chosen for you by the other choice ("last tap wins"): a soft tint says this one moved. */
 .seg.count-seg button.on.adjusted { background: color-mix(in srgb, var(--accent) 9%, var(--surface)); }
-.seg-tag { font: 500 9px/1 var(--mono); color: var(--muted); letter-spacing: 0; }
+/* Hangs under the number without moving it, so every count stays centred. */
+.seg-tag { position: absolute; left: 0; right: 0; bottom: 5px; font: 500 9px/1 var(--mono); color: var(--muted); letter-spacing: 0; }
 .option.adjusted { background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
 .pick-note {
   flex: none; height: 40px; width: 100%; max-width: 440px; margin: 10px auto 0; display: flex; align-items: center;
@@ -551,9 +550,18 @@ html, body { transition: background-color 0.2s; }
     grid-column: 2; grid-row: 2; max-height: none; margin: 0; margin-bottom: calc(-1 * env(safe-area-inset-bottom));
     box-shadow: -1px 0 0 var(--line); border-radius: 20px 0 0 0;
   }
-  .pick { flex-direction: row; max-width: 600px; }
-  .pick > .count-seg { flex: 1; align-self: center; }
+  /* Cards on top, full width; the frame cards below lie on their side (preview, then label) to fit the height. */
+  .pick { max-width: 600px; gap: 8px; }
+  .seg.count-seg { height: 44px; }
+  .seg.count-seg button { height: 38px; }
+  .seg-tag { bottom: 2px; }
+  .pick-row { flex: 1 1 auto; }
+  .pick-row .option { flex-direction: row; justify-content: center; gap: 16px; padding: 8px 16px; }
+  .pick-row .mini-box { flex: none; width: auto; height: 100%; }
+  .pick-row .option-text { align-items: flex-start; }
   .option-label, .option-sub { white-space: nowrap; }
+  .pick-note { height: 30px; margin-top: 6px; }
+  .start-btn { margin-top: 8px; }
   .pick-head { margin: 12px auto 10px; }
   .editor .tools { grid-template-rows: auto auto; max-width: none; }
   .editor .slot-a { flex-wrap: wrap; }
