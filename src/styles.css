@@ -162,7 +162,9 @@ button:not(:disabled):active { transform: scale(0.97); }
 /* Hangs under the number without moving it, so every count stays centred. */
 .seg-tag { position: absolute; left: 0; right: 0; bottom: 5px; font: 500 9px/1 var(--mono); color: var(--muted); letter-spacing: 0; }
 /* Same label width on both rows, so the two tracks line up. */
-.pick-seg .seg-label { flex: none; width: 64px; box-sizing: border-box; }
+/* Only as wide as the word plus a little air: an unselected option then sits in the middle of the space it appears
+   to have, between the label and the next box. */
+.pick-seg .seg-label { flex: none; width: 58px; padding-right: 0; box-sizing: border-box; }
 /* The frame's limit always hangs under its label; lift the label to make room. */
 .frame-seg button { padding-bottom: 9px; }
 .pick-note {
