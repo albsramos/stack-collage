@@ -115,12 +115,17 @@ button:not(:disabled):active { transform: scale(0.97); }
   padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
     max(24px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
 }
-.install-link {
-  flex: none; align-self: center; margin-top: 12px; display: inline-flex; align-items: center; gap: 6px; height: 32px;
+/* Under Start: "New version ready" and, in the browser, "Use as an app". */
+.start-links { flex: none; margin-top: 12px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.start-links > span { display: flex; }
+.install-link, .update-link {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; height: 32px;
   padding: 0 12px; border: 0; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text);
   font-size: 12px; font-weight: 600; letter-spacing: -0.005em; cursor: pointer; animation: rise 0.5s 0.16s var(--ease-out) both;
 }
-@media (hover: hover) { .install-link:hover { background: var(--sunken-2); } }
+/* Arrives while the screen is open: a ring says it's new without competing with Start. */
+.update-link { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); animation: rise 0.4s var(--ease-out) both; }
+@media (hover: hover) { .install-link:hover, .update-link:hover { background: var(--sunken-2); } }
 .pick-head {
   width: 100%; max-width: 440px; margin: 8px auto 16px; display: flex; align-items: center; justify-content: space-between;
   gap: 16px; animation: rise 0.5s var(--ease-out) both;
@@ -552,7 +557,7 @@ html, body { transition: background-color 0.2s; }
   .pick-controls { grid-column: 2; grid-row: 3; }
   .pick-note { grid-column: 2; grid-row: 4; }
   .start-btn { grid-column: 2; grid-row: 5; }
-  .install-link { grid-column: 2; grid-row: 6; justify-self: center; }
+  .start-links { grid-column: 2; grid-row: 6; }
   .seg.count-seg { height: 44px; }
   .seg.count-seg button { height: 38px; }
   .seg-tag { bottom: 2px; }
