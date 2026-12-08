@@ -5,7 +5,7 @@
 <h1 align="center">Stack</h1>
 
 <p align="center">
-  Stack 2 or 3 photos or videos into one 9:16 or 3:4 frame, and export it at full quality.<br>
+  Stack 2 to 5 photos or videos into one 9:16 or 3:4 frame, and export it at full quality.<br>
   Everything happens on your phone. Nothing is uploaded.
 </p>
 
@@ -28,11 +28,19 @@
     <td align="center" width="33%"><img src="docs/export.png" width="240" alt="Export: the collage renders dot by dot, then Ready"></td>
   </tr>
   <tr>
-    <td valign="top"><b>Pick a template.</b> Choose 2 or 3 cards and a 9:16 or 3:4 frame. The orb forms itself from dots, follows your finger, and reacts differently every time you tap.</td>
+    <td valign="top"><b>Pick a template.</b> Choose 2 to 5 cards (up to 4 in 3:4) and a 9:16 or 3:4 frame. The orb forms itself from dots, follows your finger, and reacts differently every time you tap.</td>
     <td valign="top"><b>Fill it.</b> Tap a slot or add several at once. Drag to reposition, pinch to zoom, and reorder or swap any slot. Tap ✂ on a video to keep just the part you want.</td>
     <td valign="top"><b>Export.</b> Your collage assembles itself dot by dot while it renders, then the orb pulses when it's ready. Save goes straight to the share sheet.</td>
   </tr>
 </table>
+
+## How many cards
+
+9:16 takes up to 5 cards and 3:4 up to 4, so no card gets thinner than 3:1. Phone photos and videos are mostly portrait, and a thinner card would show only a sliver of each one.
+
+- On the start screen, the last tap wins. Pick 3:4 with 5 cards chosen and the count drops to 4; pick 5 cards in 3:4 and the frame switches to 9:16. A line under the choices says what changed.
+- In the editor, tap the title to change the cards or the frame. Fewer cards takes out empty slots first, then cards from the end, and **Undo** puts them back.
+- Picked fewer things than cards? **Use 4 cards** (or however many you have) sits next to **Add more**. Picked more than fit? The toast offers to add cards for them.
 
 ## Trim a clip
 
@@ -74,6 +82,7 @@ Stack is a web app you can install. It opens full screen, works offline, and kee
 - Video is encoded frame by frame with WebCodecs via [Mediabunny](https://mediabunny.dev). There's no screen recording, so no dropped frames.
 - Each video is decoded straight to the size it's drawn at, so there's no blurry double scaling.
 - The output is as long as the longest clip (after trimming), up to 60 s. Shorter clips loop.
+- With 4 or 5 videos, each clip is first shrunk to its slot's size, one at a time, and the collage is built from those. iPhones can't decode that many 4K clips at once; this way only one is ever open. It takes longer, and the export screen says which step it's on.
 - The MP4 is written to the browser's private file storage (OPFS) as it's encoded, not held in memory, so long 2× exports don't get the tab killed on iPhone. It's deleted when you close the result. Browsers without OPFS write streams (Safari before 26) fall back to memory.
 - **Sound:** pick which video's audio to keep, or turn it off. If the browser can't encode AAC natively, a WASM AAC encoder is loaded on demand.
 

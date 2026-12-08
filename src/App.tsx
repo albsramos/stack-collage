@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
+  COUNTS,
   FORMATS,
   IDENTITY,
+  MAX_SLOTS,
   clamp,
   computeSlots,
   defaultLayout,
+  fitsCount,
+  maxCount,
   mediaRect,
   overflow,
   type Count,
@@ -39,8 +43,39 @@ const hasVideo = (slots: SlotState[]) => slots.some((s) => s.media?.kind === 'vi
 type Step = 'start' | 'editor';
 
 const MAX_DURATION = 60;
+/** Up to this many clips with sound get a button each; more fold into a menu. */
+const SOUND_SEG_MAX = 3;
 
-const emptySlots = (): SlotState[] => [0, 1, 2].map(() => ({ media: null, t: { ...IDENTITY } }));
+const emptySlots = (): SlotState[] => Array.from({ length: MAX_SLOTS }, () => ({ media: null, t: { ...IDENTITY } }));
+
+/** Why a template choice moved on its own, and which choice moved. */
+interface TemplateNote {
+  msg: string;
+  changed: 'count' | 'format';
+}
+
+/**
+ * Not every frame takes every card count (3:4 stops at 4). "Last tap wins": the option just tapped stays, and the
+ * other choice moves to fit it, with a note saying so. Nothing changes without a word.
+ */
+function fitTemplate(
+  count: Count | null,
+  format: FormatId | null,
+  tapped: 'count' | 'format',
+): { count: Count | null; format: FormatId | null; note: TemplateNote | null } {
+  if (!count || !format || fitsCount(FORMATS[format], count)) return { count, format, note: null };
+  if (tapped === 'format') {
+    const n = maxCount(FORMATS[format]);
+    const msg = `${FORMATS[format].label} fits up to ${n} cards, so it’s set to ${n}.`;
+    return { count: n, format, note: { msg, changed: 'count' } };
+  }
+  const f = (Object.keys(FORMATS) as FormatId[]).find((id) => fitsCount(FORMATS[id], count))!;
+  const msg = `${count} cards need ${FORMATS[f].label}, so the frame is now ${FORMATS[f].label}.`;
+  return { count, format: f, note: { msg, changed: 'format' } };
+}
+
+/** A frame that can't take `count` cards is drawn in one that can (the one picking it would switch to). */
+const frameFor = (count: Count, format: FormatId): FormatId => fitTemplate(count, format, 'count').format!;
 
 /** Put the export report on the clipboard, or hand it to the share sheet where the clipboard isn't allowed. */
 async function copyText(text: string): Promise<boolean> {
@@ -74,11 +109,12 @@ const TEMPLATE_KEY = 'stack.template';
 function loadTemplate(): { count: Count | null; format: FormatId | null } {
   try {
     const v = JSON.parse(localStorage.getItem(TEMPLATE_KEY) ?? 'null') as { count?: unknown; format?: unknown } | null;
-    return {
-      count: v?.count === 2 || v?.count === 3 ? v.count : null,
-      // hasOwn, not `in`: "constructor" or "toString" would pass an `in` check.
-      format: typeof v?.format === 'string' && Object.hasOwn(FORMATS, v.format) ? (v.format as FormatId) : null,
-    };
+    const count = COUNTS.includes(v?.count as Count) ? (v!.count as Count) : null;
+    // hasOwn, not `in`: "constructor" or "toString" would pass an `in` check.
+    const format = typeof v?.format === 'string' && Object.hasOwn(FORMATS, v.format) ? (v.format as FormatId) : null;
+    // Saved before the limits changed (or edited by hand): keep the frame and bring the count within it.
+    const fit = fitTemplate(count, format, 'format');
+    return { count: fit.count, format: fit.format };
   } catch {
     return { count: null, format: null }; // storage blocked (private mode) or corrupted
   }
@@ -100,6 +136,14 @@ export default function App() {
   const [saved] = useState(loadTemplate);
   const [pickCount, setPickCount] = useState<Count | null>(saved.count);
   const [pickFormat, setPickFormat] = useState<FormatId | null>(saved.format);
+  const [pickNote, setPickNote] = useState<TemplateNote | null>(null);
+  const pickTemplate = (c: Count | null, f: FormatId | null, tapped: 'count' | 'format') => {
+    const fit = fitTemplate(c, f, tapped);
+    setPickCount(fit.count);
+    setPickFormat(fit.format);
+    setPickNote(fit.note);
+    setOrbKick((n) => n + 1);
+  };
   // Preview playback. Clips loop muted by default (not at all under reduced motion); "with sound" plays the
   // chosen Sound clip out loud, restarted together, so you can hear the export before making it.
   const [playing, setPlaying] = useState(() => !prefersReducedMotion());
@@ -177,6 +221,7 @@ export default function App() {
   const active = slots.slice(0, count);
   const anyVideo = hasVideo(active);
   const filled = active.every((s) => s.media);
+  const filledCount = active.filter((s) => s.media).length;
 
   const showToast = useCallback((t: Toast | string) => setToast(typeof t === 'string' ? { msg: t } : t), []);
   const showError = useCallback((msg: string) => showToast({ msg, error: true }), [showToast]);
@@ -263,12 +308,8 @@ export default function App() {
     el.click();
   };
 
-  const onFiles = async (files: FileList | null) => {
-    if (!files?.length) return;
-    const target = pickTarget.current;
-    const indices =
-      target === 'fill' ? active.map((s, i) => (s.media ? -1 : i)).filter((i) => i >= 0) : [target];
-    const list = Array.from(files).slice(0, indices.length);
+  /** Load files into the given slots, in order. Returns false if something went wrong (and was reported). */
+  const loadInto = async (list: File[], indices: number[]) => {
     // Finish any pending undo first: an Undo landing mid-load would race the slots being filled.
     settleUndo();
     setToast(null);
@@ -290,9 +331,41 @@ export default function App() {
     setBusy(null);
     if (stale) showStale();
     else if (errors.length) showError(errors.join(' '));
-    else if (files.length > list.length) {
-      showToast(`Added ${list.length} of ${files.length}: only ${list.length} slot${list.length === 1 ? ' was' : 's were'} empty.`);
+    return !stale && !errors.length;
+  };
+
+  const onFiles = async (files: FileList | null) => {
+    if (!files?.length) return;
+    const target = pickTarget.current;
+    const indices =
+      target === 'fill' ? active.map((s, i) => (s.media ? -1 : i)).filter((i) => i >= 0) : [target];
+    const all = Array.from(files);
+    const list = all.slice(0, indices.length);
+    if (!(await loadInto(list, indices)) || all.length <= list.length) return;
+    // More picked than there were empty slots: offer to make room for them, if the frame takes more cards.
+    const extra = all.slice(list.length);
+    const n = Math.min(maxCount(format), count + extra.length) as Count;
+    const added = `Added ${list.length} of ${all.length}: only ${list.length} slot${list.length === 1 ? ' was' : 's were'} empty.`;
+    if (n <= count) {
+      showToast(added);
+      return;
     }
+    showToast({
+      msg: added,
+      action: {
+        label: `Use ${n} cards`,
+        run: () => {
+          setToast(null);
+          const c = countRef.current;
+          const f = formatRef.current;
+          if (n <= c || !fitsCount(FORMATS[f], n)) return; // the template changed since
+          changeTemplate(n, f);
+          // Growing never reorders: the new cards are the slots right after the old count. Fill the empty ones.
+          const free = slotsRef.current.map((s, k) => (k < n && !s.media ? k : -1)).filter((k) => k >= 0);
+          void loadInto(extra.slice(0, free.length), free);
+        },
+      },
+    });
   };
 
   // ---------- slot ops ----------
@@ -321,6 +394,8 @@ export default function App() {
   slotsRef.current = slots;
   const countRef = useRef(count);
   countRef.current = count;
+  const formatRef = useRef(formatId);
+  formatRef.current = formatId;
   const settleUndo = () => {
     const u = undoRef.current;
     if (!u) return;
@@ -378,6 +453,67 @@ export default function App() {
     setSelected(null);
   };
 
+  /**
+   * Change the card count (and frame) mid-edit. Fewer cards drop empty slots first, then cards from the end.
+   * Nothing is deleted: cards past the count stay hidden, come back when the count grows, and Undo puts the
+   * order back.
+   */
+  const changeTemplate = (c: Count, f: FormatId) => {
+    const prevCount = countRef.current;
+    const prevFormat = formatRef.current;
+    if (c === prevCount && f === prevFormat) return;
+    settleUndo(); // a pending "Removed" undo points at a slot index this may move
+    const cur = slotsRef.current;
+    // order[i]: which of the current slots goes to position i.
+    let order = cur.map((_, i) => i);
+    let hidden = 0;
+    if (c < prevCount) {
+      const shown = order.slice(0, prevCount);
+      const dropped: number[] = [];
+      for (let i = shown.length - 1; i >= 0 && shown.length > c; i--) {
+        if (!cur[shown[i]].media) dropped.unshift(...shown.splice(i, 1));
+      }
+      const tail = shown.splice(c); // filled cards that no longer fit
+      hidden = tail.length;
+      order = [...shown, ...tail, ...dropped, ...order.slice(prevCount)];
+    }
+    const apply = (n: Count, fmt: FormatId, slotsFor: (now: SlotState[]) => SlotState[]) => {
+      setSlots(slotsFor);
+      setCount(n);
+      setFormatId(fmt);
+      setLayout(defaultLayout(n, fmt));
+      setPickCount(n);
+      setPickFormat(fmt);
+      setPickNote(null);
+      saveTemplate(n, fmt);
+    };
+    apply(c, f, (now) => order.map((i) => now[i]));
+    setSelected(null);
+    if (!hidden) return;
+    showToast({
+      msg: hidden === 1 ? 'Took 1 card out' : `Took ${hidden} cards out`,
+      action: {
+        label: 'Undo',
+        run: () => {
+          setToast(null);
+          // The inverse reordering, applied to the slots as they are now, so edits made since are kept.
+          apply(prevCount, prevFormat, (now) => {
+            const back = [...now];
+            order.forEach((from, i) => (back[from] = now[i]));
+            return back;
+          });
+        },
+      },
+    });
+  };
+
+  // The Cards sheet: a draft of count and frame, applied with Done.
+  const [cardsDraft, setCardsDraft] = useState<{ count: Count; format: FormatId; note: TemplateNote | null } | null>(null);
+  const draftTemplate = (c: Count, f: FormatId, tapped: 'count' | 'format') => {
+    const fit = fitTemplate(c, f, tapped);
+    setCardsDraft({ count: fit.count!, format: fit.format!, note: fit.note });
+  };
+
   /** Move the media inside the selected slot without dragging (buttons and arrow keys). */
   const nudge = (i: number, dx: number, dy: number, dz = 1) =>
     // Functional update: held-down arrow keys fire faster than React re-renders.
@@ -419,6 +555,20 @@ export default function App() {
     const i = active.findIndex(withSound);
     return i >= 0 ? i : null;
   }, [audioFrom, active]);
+
+  // With many clips the numbered sound buttons would run off a 9:16 frame's width: they fold into a menu.
+  const soundClips = active.filter((s) => s.media?.kind === 'video' && s.media.hasAudio);
+  const soundBtn = useRef<HTMLButtonElement>(null);
+  const [soundMenu, setSoundMenu] = useState<{ left: number; bottom: number } | null>(null);
+  const pickSound = (id: string | null) => {
+    setSoundMenu(null);
+    setAudioFrom(id);
+    hear(id ?? undefined); // picking a clip's sound plays it in the preview too
+    soundBtn.current?.focus();
+  };
+  useEffect(() => {
+    if (soundClips.length <= SOUND_SEG_MAX) setSoundMenu(null);
+  }, [soundClips.length]);
 
   // Play/unmute right here in the click handler, not later in an effect: iOS only lets media start with sound
   // inside the user's gesture. The state then keeps React's view of it in step.
@@ -561,39 +711,39 @@ export default function App() {
           </div>
         </div>
         <main className="pick" inert={installOpen}>
-          <div className="pick-row" role="group" aria-label="Number of cards">
-            {([2, 3] as Count[]).map((c) => (
-              <button
-                key={c}
-                className={pickCount === c ? 'option on' : 'option'}
-                onClick={() => {
-                  setPickCount(c);
-                  setOrbKick((n) => n + 1);
-                }}
-                aria-pressed={pickCount === c}
-              >
-                <MiniLayout count={c} formatId={pickFormat ?? 'story'} />
-                <span className="option-label">{c} cards</span>
-              </button>
-            ))}
-          </div>
+          <CountSeg
+            className="pick-seg"
+            count={pickCount}
+            formatId={pickFormat ?? 'story'}
+            adjusted={pickNote?.changed === 'count'}
+            onPick={(c) => pickTemplate(c, pickFormat, 'count')}
+          />
           <div className="pick-row" role="group" aria-label="Format">
             {(Object.keys(FORMATS) as FormatId[]).map((f) => (
               <button
                 key={f}
-                className={pickFormat === f ? 'option on' : 'option'}
-                onClick={() => {
-                  setPickFormat(f);
-                  setOrbKick((n) => n + 1);
-                }}
+                className={optionClass(pickFormat === f, pickNote?.changed === 'format')}
+                onClick={() => pickTemplate(pickCount, f, 'format')}
                 aria-pressed={pickFormat === f}
               >
-                <MiniLayout count={pickCount ?? (1 as Count)} formatId={f} />
-                <span className="option-label">{FORMATS[f].label}</span>
+                <MiniLayout count={Math.min(pickCount ?? 1, maxCount(FORMATS[f])) as Count} formatId={f} />
+                <span className="option-text">
+                  <span className="option-label">{FORMATS[f].label}</span>
+                  <span className="option-sub">up to {maxCount(FORMATS[f])} cards</span>
+                </span>
               </button>
             ))}
           </div>
         </main>
+        {/* Says why a choice moved on its own. Always in the DOM (and a fixed height), so it's announced and nothing shifts. */}
+        <p className="pick-note" role="status" inert={installOpen}>
+          {pickNote && (
+            <>
+              <Icon d={ICON_INFO} size={16} />
+              {pickNote.msg}
+            </>
+          )}
+        </p>
         <button className="start-btn" disabled={!pickCount || !pickFormat} onClick={start} inert={installOpen}>
           Start
         </button>
@@ -645,7 +795,7 @@ export default function App() {
     </div>
   );
 
-  const overlayOpen = !!busy || !!result || choosing;
+  const overlayOpen = !!busy || !!result || choosing || !!cardsDraft;
 
   return (
     <div className="screen editor">
@@ -655,13 +805,19 @@ export default function App() {
         <button className="icon" onClick={back} aria-label="Back">
           <Icon d={ICON_BACK} size={22} />
         </button>
-        <span className="title">
+        <button
+          className="title"
+          aria-haspopup="dialog"
+          aria-label={`Cards and frame: ${format.label}, ${filledCount} of ${count} added`}
+          onClick={() => setCardsDraft({ count, format: formatId, note: null })}
+        >
           <Orb size={18} grid={14} busy={!!busy} />
-          {FORMATS[formatId].label}
+          {format.label}
           <span className="title-meta" aria-hidden="true">
-            {active.filter((s) => s.media).length}/{count}
+            {filledCount}/{count}
           </span>
-        </span>
+          <Icon d={ICON_CHEV_DOWN} size={14} />
+        </button>
         <button
           className="primary"
           disabled={!filled || !!busy}
@@ -783,7 +939,26 @@ export default function App() {
                   {active.some((s) => s.media) ? hint : 'Tap a slot to add a photo or video, or add several at once.'}
                 </p>
               )}
-              {anyVideo && (
+              {anyVideo && soundClips.length > SOUND_SEG_MAX && (
+                <button
+                  ref={soundBtn}
+                  className={soundMenu ? 'sound-btn pop-group open' : 'sound-btn pop-group'}
+                  aria-haspopup="true"
+                  aria-expanded={!!soundMenu}
+                  aria-label={`Export sound: ${resolvedAudio === null ? 'none' : `video ${resolvedAudio + 1}`}`}
+                  onClick={() => {
+                    if (soundMenu) return setSoundMenu(null);
+                    const r = soundBtn.current!.getBoundingClientRect();
+                    setSoundMenu({ left: r.left, bottom: window.innerHeight - r.top + 8 });
+                  }}
+                >
+                  <Icon d={resolvedAudio === null ? ICON_MUTED : ICON_SPEAKER} />
+                  <span className="seg-label">Sound</span>
+                  <span className="sound-val">{resolvedAudio === null ? 'Off' : resolvedAudio + 1}</span>
+                  <Icon d={soundMenu ? ICON_CHEV_UP : ICON_CHEV_DOWN} size={14} />
+                </button>
+              )}
+              {anyVideo && soundClips.length <= SOUND_SEG_MAX && (
                 <div className="seg pop-group" role="group" aria-label="Export sound">
                   <span className="seg-label" aria-hidden="true">
                     Sound
@@ -838,12 +1013,20 @@ export default function App() {
             </div>
             <div className="slot-b">
               {!filled ? (
-                <button className="primary wide add" onClick={() => openPicker('fill')}>
-                  Add photos or videos
-                  <span className="count" aria-label={`, ${active.filter((s) => s.media).length} of ${count} added`}>
-                    {active.filter((s) => s.media).length}/{count}
-                  </span>
-                </button>
+                <>
+                  {/* Fewer things than cards: offer to drop the empty ones, right where Export is waiting on them. */}
+                  {filledCount >= COUNTS[0] && (
+                    <button className="fewer" onClick={() => changeTemplate(filledCount as Count, formatId)}>
+                      Use {filledCount} cards
+                    </button>
+                  )}
+                  <button className="primary wide add" onClick={() => openPicker('fill')}>
+                    {filledCount >= COUNTS[0] ? 'Add more' : 'Add photos or videos'}
+                    <span className="count" aria-label={`, ${filledCount} of ${count} added`}>
+                      {filledCount}/{count}
+                    </span>
+                  </button>
+                </>
               ) : (
                 anyVideo &&
                 hint && (
@@ -856,6 +1039,50 @@ export default function App() {
           </div>
         )}
       </div>
+
+      {soundMenu && (
+        <>
+          <button className="menu-scrim" aria-label="Close" tabIndex={-1} onClick={() => setSoundMenu(null)} />
+          <div
+            className="menu"
+            role="group"
+            aria-label="Export sound"
+            style={{ left: soundMenu.left, bottom: soundMenu.bottom }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.stopPropagation();
+                setSoundMenu(null);
+                soundBtn.current?.focus();
+              }
+            }}
+          >
+            <button
+              className={resolvedAudio === null ? 'on' : ''}
+              aria-pressed={resolvedAudio === null}
+              autoFocus={resolvedAudio === null}
+              onClick={() => pickSound(null)}
+            >
+              <span className="menu-label">No sound</span>
+              <span className="menu-check">{resolvedAudio === null && <Icon d={ICON_CHECK} size={16} />}</span>
+            </button>
+            {active.map((s, i) =>
+              s.media?.kind === 'video' && s.media.hasAudio ? (
+                <button
+                  key={s.media.id}
+                  className={resolvedAudio === i ? 'on' : ''}
+                  aria-pressed={resolvedAudio === i}
+                  autoFocus={resolvedAudio === i}
+                  onClick={() => pickSound(s.media!.id)}
+                >
+                  <span className="menu-label">Video {i + 1}</span>
+                  <span className="menu-meta">{clipLength(s.media, s.trim).toFixed(1)}s</span>
+                  <span className="menu-check">{resolvedAudio === i && <Icon d={ICON_CHECK} size={16} />}</span>
+                </button>
+              ) : null,
+            )}
+          </div>
+        </>
+      )}
 
       <input
         ref={fileInput}
@@ -887,6 +1114,60 @@ export default function App() {
             </button>
           ))}
           <button className="wide" onClick={() => setChoosing(false)}>
+            Cancel
+          </button>
+        </Dialog>
+      )}
+
+      {cardsDraft && (
+        <Dialog
+          label="Cards and frame"
+          className="cards"
+          onEscape={() => setCardsDraft(null)}
+          returnFocus={() => document.querySelector<HTMLElement>('.topbar .title')}
+        >
+          <p className="sheet-title">Cards</p>
+          {/* The draft, drawn: what Done will make. */}
+          <div className="cards-preview" aria-hidden="true">
+            <MiniLayout count={cardsDraft.count} formatId={cardsDraft.format} />
+          </div>
+          <CountSeg
+            className="cards-seg"
+            count={cardsDraft.count}
+            formatId={cardsDraft.format}
+            adjusted={cardsDraft.note?.changed === 'count'}
+            onPick={(c) => draftTemplate(c, cardsDraft.format, 'count')}
+          />
+          <div className="seg frames" role="group" aria-label="Frame">
+            {(Object.keys(FORMATS) as FormatId[]).map((f) => (
+              <button
+                key={f}
+                className={cardsDraft.format === f ? 'on' : ''}
+                aria-pressed={cardsDraft.format === f}
+                onClick={() => draftTemplate(cardsDraft.count, f, 'format')}
+              >
+                {FORMATS[f].label}
+                <span className="frame-sub">· up to {maxCount(FORMATS[f])}</span>
+              </button>
+            ))}
+          </div>
+          <p className="sheet-note cards-note" role="status">
+            {cardsDraft.note?.msg ??
+              (cardsDraft.count < count
+                ? 'Fewer cards takes out empty slots first. If a photo or video has to go, you can undo it.'
+                : '\u00a0')}
+          </p>
+          <button
+            className="primary wide"
+            onClick={() => {
+              const d = cardsDraft;
+              setCardsDraft(null);
+              changeTemplate(d.count, d.format);
+            }}
+          >
+            Done
+          </button>
+          <button className="wide" onClick={() => setCardsDraft(null)}>
             Cancel
           </button>
         </Dialog>
@@ -996,6 +1277,48 @@ function timeLeft(p: number, start: number) {
   if (p < 0.05 || p >= 1 || elapsed < 1.5) return '';
   const left = (elapsed * (1 - p)) / p;
   return left >= 90 ? `about ${Math.round(left / 60)} min left · ` : `about ${Math.max(1, Math.round(left))}s left · `;
+}
+
+const optionClass = (on: boolean, adjusted = false) => `option${on ? ' on' : ''}${on && adjusted ? ' adjusted' : ''}`;
+
+/**
+ * The card-count choice, on the start screen and in the editor's Cards sheet: one segmented row, every count in
+ * view. A count the frame can't take is still offered (tapping it switches the frame), tagged with the frame it needs.
+ */
+function CountSeg(p: {
+  className: string;
+  count: Count | null;
+  formatId: FormatId;
+  adjusted?: boolean;
+  onPick: (c: Count) => void;
+}) {
+  return (
+    <div className={`seg count-seg ${p.className}`} role="group" aria-label="Number of cards">
+      <span className="seg-label" aria-hidden="true">
+        Cards
+      </span>
+      {COUNTS.map((c) => {
+        const f = frameFor(c, p.formatId);
+        const on = p.count === c;
+        return (
+          <button
+            key={c}
+            className={`${on ? 'on' : ''}${on && p.adjusted ? ' adjusted' : ''}`}
+            onClick={() => p.onPick(c)}
+            aria-pressed={on}
+            aria-label={f !== p.formatId ? `${c} cards, switches the frame to ${FORMATS[f].label}` : `${c} cards`}
+          >
+            {c}
+            {f !== p.formatId && (
+              <span className="seg-tag" aria-hidden="true">
+                {FORMATS[f].label}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 function MiniLayout({ count, formatId }: { count: Count; formatId: FormatId }) {
@@ -1257,6 +1580,8 @@ const ICON_SHARE = 'M12 3v13M7 8l5-5 5 5M5 12v8h14v-8';
 const ICON_PLUS_SQUARE = 'M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2zM12 8v8M8 12h8';
 const ICON_MENU_DOTS = 'M12 5h.01M12 12h.01M12 19h.01';
 const ICON_BACK = 'M15 18l-6-6 6-6';
+const ICON_INFO = 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 11v5M12 8h.01';
+const ICON_CHECK = 'M5 12l5 5 9-10';
 const ICON_UP = 'M12 19V5M5 12l7-7 7 7';
 const ICON_DOWN = 'M12 5v14M19 12l-7 7-7-7';
 const ICON_LEFT = 'M19 12H5M12 19l-7-7 7-7';

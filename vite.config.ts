@@ -32,7 +32,7 @@ export default defineConfig({
       manifest: {
         name: 'Stack — photo & video collages',
         short_name: 'Stack',
-        description: 'Stack 2 or 3 photos or videos into a story or post.',
+        description: 'Stack 2 to 5 photos or videos into a story or post.',
         theme_color: '#fbfbfa',
         background_color: '#ffffff',
         display: 'standalone',

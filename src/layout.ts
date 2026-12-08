@@ -2,7 +2,12 @@
 
 export type FormatId = 'story' | 'post';
 export type RatioId = 'fill' | '16:9' | '3:2' | '4:3' | '1:1' | '4:5';
-export type Count = 2 | 3;
+export type Count = 2 | 3 | 4 | 5;
+
+/** Every card count the app offers, smallest first. */
+export const COUNTS: Count[] = [2, 3, 4, 5];
+/** The most cards any frame takes: the editor keeps this many slots, hiding the ones past the template's count. */
+export const MAX_SLOTS = 5;
 
 export interface Format {
   label: string;
@@ -16,6 +21,21 @@ export const FORMATS: Record<FormatId, Format> = {
   post: { label: '3:4', sub: '3:4', w: 1080, h: 1440 },
   story: { label: '9:16', sub: '9:16', w: 1080, h: 1920 },
 };
+
+/**
+ * No card thinner than 3:1. Phone photos and videos are mostly portrait and a slot crops them to fill it, so a
+ * thinner card shows a sliver of the picture (a 9:16 clip in a 3:1 card keeps under a fifth of its height).
+ * This gives 9:16 up to 5 cards and 3:4 up to 4.
+ */
+export const MIN_SLOT_ASPECT = 3;
+
+/** How many cards a frame takes before they get thinner than MIN_SLOT_ASPECT. */
+export function maxCount(f: Format): Count {
+  const n = Math.floor(f.h / (f.w / MIN_SLOT_ASPECT) + 1e-9);
+  return Math.max(COUNTS[0], Math.min(MAX_SLOTS, n)) as Count;
+}
+
+export const fitsCount = (f: Format, c: Count) => c <= maxCount(f);
 
 export const RATIOS: { id: RatioId; label: string; value: number | null }[] = [
   { id: 'fill', label: 'Fill', value: null },

@@ -130,11 +130,11 @@ button:not(:disabled):active { transform: scale(0.97); }
 .pick-sub { margin: 6px 0 0; font-size: 14px; color: var(--muted); letter-spacing: -0.005em; }
 .pick {
   flex: 1; min-height: 0; width: 100%; max-width: 440px; margin: 0 auto;
-  display: flex; flex-direction: column; gap: 10px;
+  display: flex; flex-direction: column; justify-content: center; gap: 10px;
 }
-.pick-row { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.pick-row:nth-child(1) { animation: rise 0.5s 0.04s var(--ease-out) both; }
-.pick-row:nth-child(2) { animation: rise 0.5s 0.08s var(--ease-out) both; }
+.pick-row { flex: 0 1 380px; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pick > :nth-child(1) { animation: rise 0.5s 0.04s var(--ease-out) both; }
+.pick > :nth-child(2) { animation: rise 0.5s 0.08s var(--ease-out) both; }
 .start-btn {
   flex: none; width: 100%; max-width: 440px; margin: 16px auto 0; height: 50px; border-radius: 12px; border: 0;
   background: var(--accent); color: var(--on-accent); font-size: 15px; font-weight: 600; letter-spacing: -0.01em;
@@ -163,12 +163,35 @@ button:not(:disabled):active { transform: scale(0.97); }
   .option:not(.on):hover { box-shadow: 0 0 0 1px var(--line-strong), 0 2px 8px -4px rgba(0, 0, 0, 0.12); }
 }
 .option-label { font-size: 13px; font-weight: 500; color: var(--muted); letter-spacing: -0.005em; }
+.option-text { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.option-sub { font: 500 11px/1 var(--mono); color: var(--muted); }
+/* Card count: one segmented row, every choice in view. The frame cards below draw the result. */
+.seg.count-seg { flex: none; height: 52px; padding: 3px; border-radius: 12px; }
+.seg.count-seg .seg-label { font-size: 13px; padding: 0 10px 0 12px; }
+.seg.count-seg button { position: relative; flex: 1 1 0; height: 46px; border-radius: 9px; font-size: 16px; line-height: 1; }
+/* Chosen for you by the other choice ("last tap wins"): a soft tint says this one moved. */
+.seg.count-seg button.on.adjusted { background: color-mix(in srgb, var(--accent) 9%, var(--surface)); }
+/* Hangs under the number without moving it, so every count stays centred. */
+.seg-tag { position: absolute; left: 0; right: 0; bottom: 5px; font: 500 9px/1 var(--mono); color: var(--muted); letter-spacing: 0; }
+.option.adjusted { background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+.pick-note {
+  flex: none; height: 40px; width: 100%; max-width: 440px; margin: 10px auto 0; display: flex; align-items: center;
+  justify-content: center; gap: 8px; font-size: 13px; color: var(--text); text-align: center; letter-spacing: -0.005em;
+}
+.pick-note svg { flex: none; color: var(--accent-text); }
+.pick-note:not(:empty) { animation: fade 0.2s ease-out; }
 
 /* ---------- top bar ---------- */
 .topbar {
   display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; padding: 8px 12px; min-height: 56px;
 }
-.topbar .title { display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; font-size: 15px; letter-spacing: -0.01em; }
+.topbar .title {
+  justify-self: center; display: flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 10px;
+  border: 0; border-radius: 10px; background: transparent; color: var(--text); cursor: pointer;
+  font: inherit; font-weight: 600; font-size: 15px; letter-spacing: -0.01em;
+}
+.topbar .title svg { color: var(--muted); }
+@media (hover: hover) { .topbar .title:hover { background: var(--sunken); } }
 .title-meta { font: 500 11px/1 var(--mono); color: var(--faint); }
 .icon {
   width: 40px; height: 40px; border-radius: 10px; border: 0; background: transparent; padding: 0; color: var(--text);
@@ -198,7 +221,10 @@ button.wide { width: 100%; padding: 13px; min-height: 46px; }
   box-shadow: 0 0 0 1px var(--line), 0 20px 50px -20px rgba(0, 0, 0, 0.25);
   animation: stage-in 0.5s var(--ease-out) both;
 }
-.slot { position: absolute; overflow: hidden; background: var(--sunken); touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.slot {
+  position: absolute; overflow: hidden; background: var(--sunken); touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none;
+  container-type: size; /* short slots (4–5 cards) restyle what's inside them, below */
+}
 .slot img, .slot video { position: absolute; max-width: none; pointer-events: none; animation: media-in 0.45s var(--ease-out); }
 .slot.selected::after {
   content: ''; position: absolute; inset: 0; border: 2px solid var(--accent); border-radius: inherit; pointer-events: none;
@@ -448,6 +474,67 @@ button.wide { width: 100%; padding: 13px; min-height: 46px; }
 .slot-actions button:active { background: rgba(255, 255, 255, 0.12); }
 .slot-actions button.danger { color: #ff7a7f; }
 
+/* Short slots (4–5 cards, ~110px on a phone): the compact action bar, and no clip-length badge under it while
+   selected (✂ is in the bar). Very short ones (landscape) also drop the empty slot's number. */
+@container (max-height: 140px) {
+  .slot-actions { gap: 2px; padding: 3px; border-radius: 12px; top: 6px; right: 6px; }
+  .slot-actions button { width: 40px; height: 40px; border-radius: 9px; }
+  .slot-actions button svg { width: 18px; height: 18px; }
+  .slot.selected .badge { display: none; }
+}
+@container (max-height: 96px) { .placeholder > .slot-num { display: none; } }
+/* A narrow frame (9:16 on a phone held sideways): the bar spans the slot and its buttons share the width, so none
+   is cut off at the slot's edge. */
+@container (max-width: 240px) {
+  .slot-actions { left: 4px; right: 4px; justify-content: space-between; }
+  .slot-actions button { flex: 1 1 0; width: auto; min-width: 0; }
+}
+
+/* Fewer things than cards: drop the empty ones, beside Add */
+.slot-b .add { flex: 1; width: auto; min-width: 0; }
+.fewer {
+  flex: none; height: 48px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--surface); box-shadow: var(--shadow-sm);
+  color: var(--text); font: inherit; font-size: 14px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; cursor: pointer;
+  animation: pop-group 0.3s var(--ease-out);
+}
+@media (hover: hover) { .fewer:hover { background: var(--sunken); } }
+
+/* Sound, folded into a menu when there are more clips than fit as buttons */
+.sound-btn {
+  flex: none; height: 40px; display: inline-flex; align-items: center; gap: 2px; padding: 0 10px 0 10px; border: 0;
+  border-radius: 10px; background: var(--sunken); color: var(--text); font: inherit; cursor: pointer;
+}
+.sound-btn .seg-label { padding: 0 4px 0 6px; }
+.sound-btn.open { background: var(--sunken-2); }
+.sound-val { font-size: 14px; font-weight: 600; margin-right: 6px; font-variant-numeric: tabular-nums; }
+.sound-btn > svg:last-child { color: var(--muted); }
+.menu-scrim { position: fixed; inset: 0; z-index: 20; border: 0; padding: 0; background: transparent; }
+.menu {
+  position: fixed; z-index: 21; min-width: 200px; padding: 6px; border-radius: 14px; background: var(--surface);
+  box-shadow: var(--shadow-lg); display: flex; flex-direction: column; gap: 2px;
+  animation: sheet-in 0.2s var(--ease-out); transform-origin: bottom left;
+}
+.menu button {
+  height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 9px;
+  background: transparent; color: var(--text); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer;
+}
+.menu button.on { background: var(--accent-soft); color: var(--accent-text); }
+@media (hover: hover) { .menu button:not(.on):hover { background: var(--sunken); } }
+.menu-label { flex: 1; text-align: left; }
+.menu-meta { font: 500 11px/1 var(--mono); color: var(--muted); }
+.menu-check { width: 16px; display: inline-flex; }
+
+/* The Cards sheet in the editor: the start screen's choices, smaller */
+.cards-preview { height: 120px; width: 100%; display: flex; }
+.cards-preview .tile { fill: var(--tile-on); }
+.seg.cards-seg { width: 100%; height: 48px; }
+.sheet .cards-seg button { height: 42px; font-size: 15px; }
+.sheet .cards-seg button.on.adjusted { background: color-mix(in srgb, var(--accent) 9%, var(--surface)); }
+.seg.frames { width: 100%; }
+.seg.frames button { flex: 1; gap: 4px; }
+.frame-sub { font: 500 11px/1 var(--mono); color: var(--muted); }
+.cards-note { min-height: 2.9em; font-size: 13px; line-height: 1.45; color: var(--muted); }
+
 /* Home Screen app: iOS already keeps the bottom strip clear, so don't add the safe-area spacing again */
 html[data-standalone] .start { padding-bottom: 32px; }
 html[data-standalone] .editor { padding-bottom: 0; }
@@ -463,7 +550,18 @@ html, body { transition: background-color 0.2s; }
     grid-column: 2; grid-row: 2; max-height: none; margin: 0; margin-bottom: calc(-1 * env(safe-area-inset-bottom));
     box-shadow: -1px 0 0 var(--line); border-radius: 20px 0 0 0;
   }
-  .pick { flex-direction: row; }
+  /* Cards on top, full width; the frame cards below lie on their side (preview, then label) to fit the height. */
+  .pick { max-width: 600px; gap: 8px; }
+  .seg.count-seg { height: 44px; }
+  .seg.count-seg button { height: 38px; }
+  .seg-tag { bottom: 2px; }
+  .pick-row { flex: 1 1 auto; }
+  .pick-row .option { flex-direction: row; justify-content: center; gap: 16px; padding: 8px 16px; }
+  .pick-row .mini-box { flex: none; width: auto; height: 100%; }
+  .pick-row .option-text { align-items: flex-start; }
+  .option-label, .option-sub { white-space: nowrap; }
+  .pick-note { height: 30px; margin-top: 6px; }
+  .start-btn { margin-top: 8px; }
   .pick-head { margin: 12px auto 10px; }
   .editor .tools { grid-template-rows: auto auto; max-width: none; }
   .editor .slot-a { flex-wrap: wrap; }
