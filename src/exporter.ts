@@ -19,7 +19,7 @@ import {
   type WrappedCanvas,
   type InputVideoTrack,
 } from 'mediabunny';
-import { clamp, computeSlots, mediaRect, type Format, type LayoutOpts, type Rect, type Transform } from './layout';
+import { IDENTITY, clamp, computeSlots, mediaRect, type Format, type LayoutOpts, type Rect, type Transform } from './layout';
 import type { Media } from './media';
 import { trimmedMedia, type Trim } from './trim';
 import { note } from './diag';
@@ -196,7 +196,15 @@ interface FeedSpec {
 /** A failing decoder is reopened this many times in a row before the slot falls back to a <video> element. */
 const DECODER_RETRIES = 2;
 
-async function openVideoFeed(media: Media, rect: Rect, s: SlotState, total: number, slot: number): Promise<VideoFeed> {
+async function openVideoFeed(
+  media: Media,
+  rect: Rect,
+  s: SlotState,
+  total: number,
+  slot: number,
+  /** Where in the clip output frame `f` comes from. Defaults to looping the clip from its start. */
+  timeAt?: (f: number) => number,
+): Promise<VideoFeed> {
   // Decode only the visible part, at the slot's size but never above the source's own resolution. Decoding the
   // whole zoomed frame could ask for a canvas far beyond iOS's ~16.7 MP limit (5× zoom at 2× output), which fails.
   const crop = visibleCrop(rect, media, s.t);
@@ -209,7 +217,7 @@ async function openVideoFeed(media: Media, rect: Rect, s: SlotState, total: numb
     height: Math.max(2, Math.round(rect.h * k)),
     total,
     // Stay a hair inside the clip so the last frame is always found.
-    timeAt: (f) => media.start + Math.min((f / FPS) % loopLen, Math.max(0, loopLen - 1 / (FPS * 4))),
+    timeAt: timeAt ?? ((f) => media.start + Math.min((f / FPS) % loopLen, Math.max(0, loopLen - 1 / (FPS * 4)))),
     label: `video ${slot + 1}`,
   };
 
@@ -403,6 +411,13 @@ async function openElementSource(spec: FeedSpec, from: number): Promise<FrameSou
   }
 }
 
+/**
+ * ~16 Mbps at 1080×1920 — well above what Instagram keeps, so their re-encode starts from a clean master.
+ * At 2× this grows by k^1.5 (~45 Mbps), not k² (64 Mbps): the extra bits buy little once the encoder has 4× the
+ * pixels to spend them on, and a 60 s 2× file stays ~340 MB instead of ~480 MB.
+ */
+const outputBitrate = (k: number) => Math.round(16_000_000 * k ** 1.5);
+
 interface VideoConfig {
   codec: VideoCodec;
   fullCodecString?: string;
@@ -414,12 +429,8 @@ interface VideoConfig {
  * isn't enough: iOS Safari passes `avc` at 2160×3840, then rejects the real config (Baseline profile, ~45 Mbps) once
  * encoding starts. So every candidate is probed exactly as it will be configured, best first.
  */
-async function pickVideoConfig(width: number, height: number, k: number): Promise<VideoConfig | null> {
-  // ~16 Mbps at 1080×1920 — well above what Instagram keeps, so their re-encode starts from a clean master.
-  // At 2× this grows by k^1.5 (~45 Mbps), not k² (64 Mbps): the extra bits buy little once the encoder has 4× the
-  // pixels to spend them on, and a 60 s 2× file stays ~340 MB instead of ~480 MB.
-  const ideal = Math.round(16_000_000 * k ** 1.5);
-  const bitrates = [...new Set([ideal, 30_000_000, 20_000_000, 12_000_000].filter((b) => b <= ideal))];
+async function pickVideoConfig(width: number, height: number, ideal: number): Promise<VideoConfig | null> {
+  const bitrates = [...new Set([ideal, 30_000_000, 20_000_000, 12_000_000, 8_000_000, 4_000_000].filter((b) => b <= ideal))];
   const codecs: Omit<VideoConfig, 'bitrate'>[] = [
     { codec: 'avc' }, // mediabunny's pick (Baseline): what plays everywhere
     { codec: 'avc', fullCodecString: 'avc1.640033' }, // High @ 5.1: what hardware H.264 encoders prefer at 4K
@@ -450,7 +461,7 @@ async function exportVideo(o: ExportOpts): Promise<ExportResult> {
       o.slots.map((s) => (s.media ? `${s.media.kind}${s.trim ? ' trimmed' : ''}` : 'empty')).join(', ') +
       `; ${duration.toFixed(2)} s, ${total} frames, sound from ${o.audioFrom === null ? 'none' : `slot ${o.audioFrom + 1}`}`,
   );
-  const video = await pickVideoConfig(W, H, k);
+  const video = await pickVideoConfig(W, H, outputBitrate(k));
   note(video ? `Encoder probe: ${video.fullCodecString ?? video.codec} at ${(video.bitrate / 1e6).toFixed(0)} Mbps` : 'Encoder probe: nothing fits');
   if (!video) throw new Error(`This browser can't encode ${W}×${H} video. Try the Standard size.`);
 
@@ -528,7 +539,7 @@ async function encodeVideo(
   let lastBeat = performance.now();
   const report = () => {
     lastBeat = performance.now();
-    o.onProgress?.(Math.min(videoDone, audioDone));
+    o.onProgress?.(base + (1 - base) * Math.min(videoDone, audioDone));
   };
 
   // Optional audio from one video slot.
@@ -571,6 +582,14 @@ async function encodeVideo(
 
   const feeds: (VideoFeed | null)[] = o.slots.map(() => null);
   const isVideo = (i: number) => feeds[i] !== null;
+  // Many clips: shrink each to its slot first, one at a time (see prepareClip), and build the collage from those.
+  const videoSlots = o.slots.flatMap((s, i) => (s.media?.kind === 'video' ? [i] : []));
+  const twoPass = videoSlots.length >= PREPARE_FROM;
+  const prepared: (PreparedClip | null)[] = o.slots.map(() => null);
+  const prepFrames = (i: number) => Math.max(1, Math.ceil(loopLength(o.slots[i].media!) * FPS - 1e-6));
+  const prepTotal = twoPass ? videoSlots.reduce((n, i) => n + prepFrames(i), 0) : 0;
+  // Progress: preparing counts each clip's frames, building counts the output's; both take about as long a frame.
+  const base = prepTotal / (prepTotal + total);
   const videoTask = async () => {
     try {
       // Photos don't change: draw them once and from then on redraw only the video slots. Downscaling a 12–48 MP
@@ -631,11 +650,33 @@ async function encodeVideo(
     }, 1000);
   });
   const work = async () => {
+    if (twoPass) {
+      let done = 0;
+      for (const [n, i] of videoSlots.entries()) {
+        checkAborted();
+        const label = `Preparing clip ${n + 1} of ${videoSlots.length}…`;
+        o.onProgress?.(done / (prepTotal + total), label);
+        prepared[i] = await prepareClip(o.slots[i], scaleRect(rects[i], k), k, i, prepFrames(i), checkAborted, () => {
+          done++;
+          lastBeat = performance.now();
+          o.onProgress?.(done / (prepTotal + total));
+        });
+      }
+      o.onProgress?.(base, 'Building the collage…');
+      lastBeat = performance.now();
+    }
     await output.start();
     // Open the feeds one by one, so if one fails the ones already opened are still closed below.
     for (let i = 0; i < o.slots.length; i++) {
       const s = o.slots[i];
-      if (s.media?.kind === 'video') feeds[i] = await openVideoFeed(s.media, scaleRect(rects[i], k), s, total, i);
+      const p = prepared[i];
+      if (p) {
+        // The prepared clip holds whole frames from the clip's start; keep looping on the clip's real length (as
+        // the sound does), taking the frame shown at that moment, so picture and sound can't drift apart.
+        const loopLen = loopLength(s.media!);
+        const at = (f: number) => (Math.min(p.frames - 1, Math.floor(((f / FPS) % loopLen) * FPS + 1e-6)) + 0.5) / FPS;
+        feeds[i] = await openVideoFeed(p.media, scaleRect(rects[i], k), { media: p.media, t: IDENTITY }, total, i, at);
+      } else if (s.media?.kind === 'video') feeds[i] = await openVideoFeed(s.media, scaleRect(rects[i], k), s, total, i);
     }
     // Feed both tracks concurrently — the muxer interleaves them and applies backpressure. Wait for both to stop
     // (a failure in one aborts the other) before tearing anything down, then report the first failure.
@@ -661,9 +702,107 @@ async function encodeVideo(
     o.signal?.removeEventListener('abort', onAbort);
     const closing = Promise.all(feeds.map((f) => f?.close().catch(() => {})));
     if (!stalled) await closing;
+    await Promise.all(prepared.map((p) => p?.discard()));
   }
 
   return { warning };
+}
+
+/**
+ * From this many video clips on, each clip is first shrunk to its slot, one at a time, and the collage is built
+ * from those. iPhones run out of hardware decoders with several 4K clips decoding at once (three already needed
+ * the workaround on the first frame); one clip at a time, then several slot-sized ones, stays well within it.
+ */
+const PREPARE_FROM = 4;
+
+interface PreparedClip {
+  /** The slot's visible part of the clip, at the slot's output size, one loop long. */
+  media: Media;
+  frames: number;
+  discard(): Promise<void>;
+}
+
+/** Encode `frames` frames of a slot's clip, cropped and scaled to the slot, into a small MP4 of its own. */
+async function prepareClip(
+  s: SlotState,
+  rect: Rect,
+  k: number,
+  slot: number,
+  frames: number,
+  checkAborted: () => void,
+  onFrame: () => void,
+): Promise<PreparedClip> {
+  const media = s.media!;
+  const even = (n: number) => Math.max(2, 2 * Math.round(n / 2));
+  const w = even(rect.w);
+  const h = even(rect.h);
+  // Half again the output's bits per pixel: this file is encoded once more, so it shouldn't be where detail goes.
+  const ideal = Math.max(4_000_000, Math.round((1.5 * outputBitrate(k) * (w * h)) / (1080 * 1920 * k * k)));
+  const config = await pickVideoConfig(w, h, ideal);
+  if (!config) throw new Error(`This browser can't encode ${w}×${h} video.`);
+  note(`video ${slot + 1}: preparing ${frames} frames at ${w}×${h}, ${config.fullCodecString ?? config.codec} ${(config.bitrate / 1e6).toFixed(1)} Mbps`);
+
+  const feed = await openVideoFeed(media, rect, s, frames, slot);
+  const file = await openOutputFile();
+  const { c, ctx } = makeCanvas(w, h);
+  const output = new Output({ format: new Mp4OutputFormat({ fastStart: file.fastStart }), target: file.target });
+  const source = new CanvasSource(c, {
+    codec: config.codec,
+    fullCodecString: config.fullCodecString,
+    bitrate: config.bitrate,
+    keyFrameInterval: 1,
+  });
+  output.addVideoTrack(source, { frameRate: FPS });
+  let done = false;
+  try {
+    await output.start();
+    for (let f = 0; f < frames; f++) {
+      checkAborted();
+      const frame = await feed.next();
+      if (frame) ctx.drawImage(frame.src, 0, 0, w, h);
+      if (f === 0) {
+        // As in the main export: start the encoder with the decoder closed, then let it reopen from frame 1.
+        await feed.release();
+        await new Promise((r) => setTimeout(r, 250));
+        await source.add(0, 1 / FPS).catch((e) => {
+          throw new EncoderUnavailableError(e);
+        });
+      } else await source.add(f / FPS, 1 / FPS);
+      onFrame();
+    }
+    source.close();
+    await output.finalize();
+    const blob = await file.result();
+    const prepped = new File([blob], `prepared-${slot + 1}.mp4`, { type: 'video/mp4' });
+    const url = URL.createObjectURL(prepped);
+    done = true;
+    return {
+      media: {
+        ...media,
+        id: `${media.id}-prepared`,
+        file: prepped,
+        url,
+        w,
+        h,
+        start: 0,
+        duration: frames / FPS,
+        hasAudio: false,
+        audioUnsupported: false,
+        image: undefined,
+      },
+      frames,
+      async discard() {
+        URL.revokeObjectURL(url);
+        await file.discard();
+      },
+    };
+  } finally {
+    await feed.close().catch(() => {});
+    if (!done) {
+      await output.cancel().catch(() => {});
+      await file.discard();
+    }
+  }
 }
 
 /** No progress for this long means the encoder or a decoder has hung. Opening 4K clips can take a few seconds. */
