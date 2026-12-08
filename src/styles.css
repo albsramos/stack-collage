@@ -130,11 +130,11 @@ button:not(:disabled):active { transform: scale(0.97); }
 .pick-sub { margin: 6px 0 0; font-size: 14px; color: var(--muted); letter-spacing: -0.005em; }
 .pick {
   flex: 1; min-height: 0; width: 100%; max-width: 440px; margin: 0 auto;
-  display: flex; flex-direction: column; gap: 10px;
+  display: flex; flex-direction: column; justify-content: center; gap: 10px;
 }
-.pick-row { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.pick-row:nth-child(1) { animation: rise 0.5s 0.04s var(--ease-out) both; }
-.pick-row:nth-child(2) { animation: rise 0.5s 0.08s var(--ease-out) both; }
+.pick-row { flex: 0 1 380px; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pick > :nth-child(1) { animation: rise 0.5s 0.04s var(--ease-out) both; }
+.pick > :nth-child(2) { animation: rise 0.5s 0.08s var(--ease-out) both; }
 .start-btn {
   flex: none; width: 100%; max-width: 440px; margin: 16px auto 0; height: 50px; border-radius: 12px; border: 0;
   background: var(--accent); color: var(--on-accent); font-size: 15px; font-weight: 600; letter-spacing: -0.01em;
@@ -165,17 +165,16 @@ button:not(:disabled):active { transform: scale(0.97); }
 .option-label { font-size: 13px; font-weight: 500; color: var(--muted); letter-spacing: -0.005em; }
 .option-text { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .option-sub { font: 500 11px/1 var(--mono); color: var(--muted); }
-/* Four card counts share a row: tighter cards. */
-.pick-row.counts { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.pick-row.counts .option { padding: 12px 6px; gap: 10px; }
-/* Chosen for you by the other choice ("last tap wins"): a soft tint says this one moved. */
-.option.adjusted { background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
-/* A count this frame can't take: offered, drawn in the frame it switches to, and tagged with it. */
-.option.other-frame .mini { opacity: 0.55; }
-.option-tag {
-  position: absolute; top: 8px; left: 8px; padding: 3px 5px; border-radius: 5px; background: var(--sunken);
-  font: 500 10px/1 var(--mono); color: var(--muted);
+/* Card count: one segmented row, every choice in view. The frame cards below draw the result. */
+.seg.count-seg { flex: none; height: 52px; padding: 3px; border-radius: 12px; }
+.seg.count-seg .seg-label { font-size: 13px; padding: 0 10px 0 12px; }
+.seg.count-seg button {
+  flex: 1 1 0; height: 46px; border-radius: 9px; font-size: 16px; flex-direction: column; gap: 3px; line-height: 1;
 }
+/* Chosen for you by the other choice ("last tap wins"): a soft tint says this one moved. */
+.seg.count-seg button.on.adjusted { background: color-mix(in srgb, var(--accent) 9%, var(--surface)); }
+.seg-tag { font: 500 9px/1 var(--mono); color: var(--muted); letter-spacing: 0; }
+.option.adjusted { background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
 .pick-note {
   flex: none; height: 40px; width: 100%; max-width: 440px; margin: 10px auto 0; display: flex; align-items: center;
   justify-content: center; gap: 8px; font-size: 13px; color: var(--text); text-align: center; letter-spacing: -0.005em;
@@ -527,9 +526,11 @@ button.wide { width: 100%; padding: 13px; min-height: 46px; }
 .menu-check { width: 16px; display: inline-flex; }
 
 /* The Cards sheet in the editor: the start screen's choices, smaller */
-.cards-row { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.sheet .cards-row .option { height: 112px; padding: 10px 6px; gap: 8px; border-radius: 14px; font-weight: 500; }
-.sheet .cards-row .option:not(.on) { box-shadow: var(--shadow-sm); }
+.cards-preview { height: 120px; width: 100%; display: flex; }
+.cards-preview .tile { fill: var(--tile-on); }
+.seg.cards-seg { width: 100%; height: 48px; }
+.sheet .cards-seg button { height: 42px; font-size: 15px; }
+.sheet .cards-seg button.on.adjusted { background: color-mix(in srgb, var(--accent) 9%, var(--surface)); }
 .seg.frames { width: 100%; }
 .seg.frames button { flex: 1; gap: 4px; }
 .frame-sub { font: 500 11px/1 var(--mono); color: var(--muted); }
@@ -551,8 +552,7 @@ html, body { transition: background-color 0.2s; }
     box-shadow: -1px 0 0 var(--line); border-radius: 20px 0 0 0;
   }
   .pick { flex-direction: row; max-width: 600px; }
-  .pick-row.counts { flex: 1.4; }
-  .pick-row.counts .option { padding: 8px 4px; }
+  .pick > .count-seg { flex: 1; align-self: center; }
   .option-label, .option-sub { white-space: nowrap; }
   .pick-head { margin: 12px auto 10px; }
   .editor .tools { grid-template-rows: auto auto; max-width: none; }

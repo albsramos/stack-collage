@@ -711,8 +711,8 @@ export default function App() {
           </div>
         </div>
         <main className="pick" inert={installOpen}>
-          <CountOptions
-            className="pick-row counts"
+          <CountSeg
+            className="pick-seg"
             count={pickCount}
             formatId={pickFormat ?? 'story'}
             adjusted={pickNote?.changed === 'count'}
@@ -1127,8 +1127,12 @@ export default function App() {
           returnFocus={() => document.querySelector<HTMLElement>('.topbar .title')}
         >
           <p className="sheet-title">Cards</p>
-          <CountOptions
-            className="cards-row"
+          {/* The draft, drawn: what Done will make. */}
+          <div className="cards-preview" aria-hidden="true">
+            <MiniLayout count={cardsDraft.count} formatId={cardsDraft.format} />
+          </div>
+          <CountSeg
+            className="cards-seg"
             count={cardsDraft.count}
             formatId={cardsDraft.format}
             adjusted={cardsDraft.note?.changed === 'count'}
@@ -1278,10 +1282,10 @@ function timeLeft(p: number, start: number) {
 const optionClass = (on: boolean, adjusted = false) => `option${on ? ' on' : ''}${on && adjusted ? ' adjusted' : ''}`;
 
 /**
- * The card-count choices, on the start screen and in the editor's Cards sheet. A count the frame can't take is
- * still offered (tapping it switches the frame), drawn in the frame it needs and tagged with it.
+ * The card-count choice, on the start screen and in the editor's Cards sheet: one segmented row, every count in
+ * view. A count the frame can't take is still offered (tapping it switches the frame), tagged with the frame it needs.
  */
-function CountOptions(p: {
+function CountSeg(p: {
   className: string;
   count: Count | null;
   formatId: FormatId;
@@ -1289,25 +1293,27 @@ function CountOptions(p: {
   onPick: (c: Count) => void;
 }) {
   return (
-    <div className={p.className} role="group" aria-label="Number of cards">
+    <div className={`seg count-seg ${p.className}`} role="group" aria-label="Number of cards">
+      <span className="seg-label" aria-hidden="true">
+        Cards
+      </span>
       {COUNTS.map((c) => {
         const f = frameFor(c, p.formatId);
-        const other = f !== p.formatId;
+        const on = p.count === c;
         return (
           <button
             key={c}
-            className={`${optionClass(p.count === c, p.adjusted)}${other ? ' other-frame' : ''}`}
+            className={`${on ? 'on' : ''}${on && p.adjusted ? ' adjusted' : ''}`}
             onClick={() => p.onPick(c)}
-            aria-pressed={p.count === c}
-            aria-label={other ? `${c} cards, switches the frame to ${FORMATS[f].label}` : undefined}
+            aria-pressed={on}
+            aria-label={f !== p.formatId ? `${c} cards, switches the frame to ${FORMATS[f].label}` : `${c} cards`}
           >
-            {other && (
-              <span className="option-tag" aria-hidden="true">
+            {c}
+            {f !== p.formatId && (
+              <span className="seg-tag" aria-hidden="true">
                 {FORMATS[f].label}
               </span>
             )}
-            <MiniLayout count={c} formatId={f} />
-            <span className="option-label">{c} cards</span>
           </button>
         );
       })}
