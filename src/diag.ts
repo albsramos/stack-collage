@@ -18,12 +18,13 @@ export function note(msg: string) {
 
 declare const __BUILD__: string;
 
-export function diagReport(error: unknown) {
+/** The last export's log. Without an error it's the record of one that finished (e.g. one that looks wrong). */
+export function diagReport(error?: unknown) {
   const e = error as Error;
   const standalone = document.documentElement.dataset.standalone !== undefined;
   return [
     `Stack export report`,
-    `Error: ${e?.message ?? String(error)}`,
+    error === undefined ? 'Finished without an error' : `Error: ${e?.message ?? String(error)}`,
     `Build: ${typeof __BUILD__ === 'string' ? __BUILD__ : 'dev'}`,
     `Browser: ${navigator.userAgent}`,
     `Opened as: ${standalone ? 'Home Screen app' : 'browser tab'} · ${screen.width}×${screen.height} @${devicePixelRatio}x · ${navigator.hardwareConcurrency ?? '?'} cores`,

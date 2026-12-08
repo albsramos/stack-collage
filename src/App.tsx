@@ -683,8 +683,10 @@ export default function App() {
   };
 
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [metaCopied, setMetaCopied] = useState<string | null>(null);
   const closeResult = () => {
     setSaveError(null);
+    setMetaCopied(null);
     if (result) {
       URL.revokeObjectURL(result.url);
       result.release?.().catch(() => {}); // delete the on-disk file behind it
@@ -1246,9 +1248,14 @@ export default function App() {
             ) : (
               <img src={result.url} alt="Exported collage" />
             )}
-            <p className="muted mono">
-              {format.w * scale}×{format.h * scale} · {(result.blob.size / 1e6).toFixed(1)} MB
-            </p>
+            {/* Tapping the size copies the export's log, for when the file looks wrong but nothing failed. */}
+            <button
+              className="result-meta muted mono"
+              aria-label={`${format.w * scale}×${format.h * scale}, ${(result.blob.size / 1e6).toFixed(1)} MB. Copy export details`}
+              onClick={() => void copyText(diagReport()).then((ok) => setMetaCopied(ok ? 'Export details copied' : "Couldn't copy the details"))}
+            >
+              {metaCopied ?? `${format.w * scale}×${format.h * scale} · ${(result.blob.size / 1e6).toFixed(1)} MB`}
+            </button>
             {result.warning && <p className="sheet-note">{result.warning}</p>}
             {saveError && (
               <p className="sheet-note" role="alert">
