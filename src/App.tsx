@@ -18,6 +18,7 @@ import {
   type Transform,
 } from './layout';
 import { STALE_APP, importFresh, isStale, reloadToUpdate } from './stale';
+import { watchForUpdates } from './update';
 import { loadMedia, releaseMedia, type Media } from './media';
 import { Trimmer } from './Trimmer';
 import { diagReport, diagStart } from './diag';
@@ -175,6 +176,9 @@ export default function App() {
   };
   const [justDone, setJustDone] = useState(0);
   const [installOpen, setInstallOpen] = useState(false);
+  // A newer Stack is downloaded and waiting. Offered on the start screen only, where refreshing loses nothing.
+  const [updateReady, setUpdateReady] = useState(false);
+  useEffect(() => watchForUpdates(() => setUpdateReady(true)), []);
   const installed = useMemo(() => document.documentElement.dataset.standalone !== undefined, []);
   // Chrome and Edge offer their own install prompt: keep it, so the guide can offer a one-tap Install.
   const [installPrompt, setInstallPrompt] = useState<(Event & { prompt: () => Promise<void> }) | null>(null);
@@ -762,12 +766,24 @@ export default function App() {
         <button className="start-btn" disabled={!pickCount || !pickFormat} onClick={start} inert={installOpen}>
           Start
         </button>
-        {/* Only in the browser: once Stack is on the Home Screen there's nothing to install. */}
-        {!installed && (
-          <button className="install-link" onClick={() => setInstallOpen(true)} inert={installOpen}>
-            <Icon d={ICON_INSTALL} size={14} />
-            Use as an app
-          </button>
+        {(updateReady || !installed) && (
+          <div className="start-links" inert={installOpen}>
+            {updateReady && (
+              <span role="status">
+                <button className="update-link" onClick={() => void reloadToUpdate()}>
+                  <Icon d={ICON_RESET} size={14} />
+                  New version ready · Refresh
+                </button>
+              </span>
+            )}
+            {/* Only in the browser: once Stack is on the Home Screen there's nothing to install. */}
+            {!installed && (
+              <button className="install-link" onClick={() => setInstallOpen(true)}>
+                <Icon d={ICON_INSTALL} size={14} />
+                Use as an app
+              </button>
+            )}
+          </div>
         )}
         {installOpen && (
           <InstallGuide
