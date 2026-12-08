@@ -117,15 +117,13 @@ button:not(:disabled):active { transform: scale(0.97); }
 }
 /* Under Start: "New version ready" and, in the browser, "Use as an app". */
 .start-links { flex: none; margin-top: 12px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.start-links > span { display: flex; }
-.install-link, .update-link {
+.install-link {
   flex: none; display: inline-flex; align-items: center; gap: 6px; height: 32px;
   padding: 0 12px; border: 0; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text);
   font-size: 12px; font-weight: 600; letter-spacing: -0.005em; cursor: pointer; animation: rise 0.5s 0.16s var(--ease-out) both;
 }
 /* Arrives while the screen is open: a ring says it's new without competing with Start. */
-.update-link { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); animation: rise 0.4s var(--ease-out) both; }
-@media (hover: hover) { .install-link:hover, .update-link:hover { background: var(--sunken-2); } }
+@media (hover: hover) { .install-link:hover { background: var(--sunken-2); } }
 .pick-head {
   width: 100%; max-width: 440px; margin: 8px auto 16px; display: flex; align-items: center; justify-content: space-between;
   gap: 16px; animation: rise 0.5s var(--ease-out) both;
@@ -458,6 +456,18 @@ button.wide { width: 100%; padding: 13px; min-height: 46px; }
 .toast.with-action { flex-wrap: wrap; row-gap: 0; }
 .toast.with-action > span { flex: 1 1 0; min-width: 0; }
 .toast.with-action > .toast-action { order: 2; flex-basis: 100%; justify-content: flex-start; text-align: left; margin: 0 0 -10px -8px; }
+
+/* The new-version toast on the start screen: it drops in at the top, clear of the Start button, and floats over
+   the page so nothing moves. */
+.toast.update-toast {
+  top: calc(12px + env(safe-area-inset-top)); bottom: auto; gap: 10px; padding: 6px 12px 6px 14px;
+  animation: toast-drop 0.45s var(--ease-out);
+}
+.update-toast > svg { flex: none; color: var(--accent-text); }
+.update-toast > span { font-weight: 500; }
+.update-toast .toast-action { margin: -6px 0; padding: 0 10px; }
+.update-toast .toast-dismiss { align-self: center; margin: -6px -8px -6px -6px; color: var(--muted); font-size: 20px; font-weight: 400; }
+@keyframes toast-drop { from { opacity: 0; transform: translate(-50%, -16px) scale(0.96); filter: blur(4px); } }
 
 /* floating actions on the selected slot */
 .slot-actions {
