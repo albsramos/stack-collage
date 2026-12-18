@@ -38,6 +38,8 @@
 
 9:16 takes up to 5 cards and 3:4 up to 4, so no card gets thinner than 3:1. Phone photos and videos are mostly portrait, and a thinner card would show only a sliver of each one.
 
+Not sure which photos go together? The [`photo-stacks`](https://github.com/albsramos/skills/blob/main/skills/photo-stacks/SKILL.md) Claude Code skill groups a set of photos and videos into stacks by colour, says which stacks are short and what tones to add, and can plan a whole Instagram carousel.
+
 - On the start screen, the last tap wins. Pick 3:4 with 5 cards chosen and the count drops to 4; pick 5 cards in 3:4 and the frame switches to 9:16. A line under the choices says what changed.
 - In the editor, tap the title to change the cards or the frame. Fewer cards takes out empty slots first, then cards from the end, and **Undo** puts them back.
 - Picked fewer things than cards? **Use 4 cards** (or however many you have) sits next to **Add more**. Picked more than fit? The toast offers to add cards for them.
