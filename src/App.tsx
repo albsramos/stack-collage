@@ -26,7 +26,8 @@ import { diagReport, diagStart } from './diag';
 import { clipLength, isTrimmed, trimOf, type Trim } from './trim';
 import type { ExportResult, SlotState } from './exporter';
 import { Orb } from './Orb';
-import { DitherField, LookPreview, snapshot } from './Previews';
+import { DitherField, FilmOverlay, LookPreview, snapshot } from './Previews';
+import { FILM_LOOKS, PAPER, filmFrame, filmLayout, filmSeed, type FilmFrame, type FilmLook } from './film';
 
 // The exporter pulls in mediabunny (~200 KB gzipped). It's kept out of the startup bundle but loaded right after
 // startup (see warmExporter), so Export never waits on it. One shared promise; a failure resets it for a retry.
@@ -151,8 +152,13 @@ export default function App() {
   const [playing, setPlaying] = useState(() => !prefersReducedMotion());
   const [previewSound, setPreviewSound] = useState(false);
   const [hasSelected, setHasSelected] = useState(false);
-  const [layout, setLayout] = useState<LayoutOpts>(defaultLayout(3, 'story'));
-  const bg = '#000000'; // never visible: slots always fill the frame
+  const [plainLayout, setLayout] = useState<LayoutOpts>(defaultLayout(3, 'story'));
+  // Film frames: the look, and a number that reshuffles every card's frame. It starts random, so each visit differs.
+  const [filmLook, setFilmLook] = useState<FilmLook>('off');
+  const [filmRoll, setFilmRoll] = useState(() => Math.floor(Math.random() * 2 ** 31));
+  const [filmOpen, setFilmOpen] = useState(false);
+  const layout = useMemo(() => (filmLook === 'off' ? plainLayout : filmLayout(plainLayout)), [plainLayout, filmLook]);
+  const bg = filmLook === 'off' ? '#000000' : PAPER; // black is never visible: plain cards fill the frame
   const [slots, setSlots] = useState<SlotState[]>(emptySlots);
   const [scale, setScale] = useState<1 | 2>(1);
   // Which clip's sound to use: a media id (so the choice follows the clip when slots are reordered), 'auto', or off.
@@ -227,6 +233,14 @@ export default function App() {
   const format = FORMATS[formatId];
   const active = slots.slice(0, count);
   const anyVideo = hasVideo(active);
+  // One frame per card, handed to the preview, the still and the exporter alike. Keyed on the ids, so dragging or
+  // zooming a picture doesn't redraw them.
+  const filmIds = active.map((s, i) => s.media?.id ?? `empty${i}`).join();
+  const film = useMemo(() => {
+    if (filmLook === 'off') return null;
+    const cards = computeSlots(format, layout);
+    return filmIds.split(',').map((id, i) => filmFrame(filmLook, cards[i], filmSeed(id, filmRoll)));
+  }, [filmLook, filmRoll, filmIds, format, layout]);
   const filled = active.every((s) => s.media);
   const filledCount = active.filter((s) => s.media).length;
 
@@ -387,6 +401,10 @@ export default function App() {
     setHasSelected(true);
     setTrimId(id);
   };
+  // Selecting a card hands the panel to it.
+  useEffect(() => {
+    if (selected !== null) setFilmOpen(false);
+  }, [selected]);
   // Selecting another clip (or none) closes the trimmer.
   const selectedId = selected !== null ? slots[selected]?.media?.id : undefined;
   useEffect(() => {
@@ -651,6 +669,7 @@ export default function App() {
         layout,
         slots: active,
         background: bg,
+        film,
         scale,
         audioFrom: resolvedAudio,
         maxDuration: MAX_DURATION,
@@ -859,10 +878,21 @@ export default function App() {
           <Icon d={ICON_CHEV_DOWN} size={14} />
         </button>
         <button
+          className={filmLook === 'off' ? 'icon film-btn' : 'icon film-btn lit'}
+          aria-label={`Film frames: ${FILM_LOOKS.find((l) => l.id === filmLook)!.label}`}
+          aria-expanded={filmOpen}
+          onClick={() => {
+            setSelected(null);
+            setFilmOpen(!filmOpen);
+          }}
+        >
+          <Icon d={ICON_FILM} size={20} />
+        </button>
+        <button
           className="primary"
           disabled={!filled || !!busy}
           onClick={() => {
-            setSnap(snapshot(format, layout, active, 540));
+            setSnap(snapshot(format, layout, active, film, 540));
             setChoosing(true);
           }}
         >
@@ -875,6 +905,7 @@ export default function App() {
         layout={layout}
         slots={active}
         bg={bg}
+        film={film}
         selected={selected}
         onSelect={(i) => {
           setSelected(i);
@@ -970,6 +1001,39 @@ export default function App() {
             <p id="gesture-hint" className="visually-hidden">
               Drag to reposition, pinch to zoom. Arrow keys and plus or minus work too.
             </p>
+          </div>
+        ) : filmOpen ? (
+          <div className="tools" key="film">
+            <div className="slot-a">
+              <div className="seg film-seg" role="group" aria-label="Film frames">
+                <span className="seg-label" aria-hidden="true">
+                  Film
+                </span>
+                {FILM_LOOKS.map((l) => (
+                  <button
+                    key={l.id}
+                    className={filmLook === l.id ? 'on' : ''}
+                    aria-pressed={filmLook === l.id}
+                    onClick={() => setFilmLook(l.id)}
+                  >
+                    {l.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="slot-b">
+              <button
+                className="fewer shuffle"
+                disabled={filmLook === 'off' || !filledCount}
+                onClick={() => setFilmRoll((n) => (n + 1) | 0)}
+              >
+                <Icon d={ICON_SHUFFLE} size={16} />
+                Shuffle
+              </button>
+              <button className="primary done" onClick={() => setFilmOpen(false)}>
+                Done
+              </button>
+            </div>
           </div>
         ) : (
           <div className="tools" key="main">
@@ -1482,6 +1546,8 @@ interface StageProps {
   layout: LayoutOpts;
   slots: SlotState[];
   bg: string;
+  /** A film frame per slot, or null for plain cards. */
+  film: FilmFrame[] | null;
   selected: number | null;
   onSelect: (i: number | null) => void;
   onDeselect: () => void;
@@ -1528,7 +1594,7 @@ function Stage(p: StageProps) {
 
   return (
     <div className="stage-wrap" ref={wrap} onPointerDown={(e) => e.target === e.currentTarget && p.onSelect(null)}>
-      <div className="stage" style={{ width: size.w, height: size.h }}>
+      <div className="stage" style={{ width: size.w, height: size.h, background: p.film ? p.bg : undefined }}>
         {s > 0 &&
           p.slots.map((slot, i) => (
             <SlotView
@@ -1536,6 +1602,7 @@ function Stage(p: StageProps) {
               index={i}
               count={n}
               rect={rects[i]}
+              film={slot.media && p.film ? p.film[i] : null}
               s={s}
               radius={p.layout.radius}
               slot={slot}
@@ -1567,6 +1634,7 @@ interface SlotViewProps {
   index: number;
   count: number;
   rect: Rect;
+  film: FilmFrame | null;
   s: number;
   radius: number;
   slot: SlotState;
@@ -1617,6 +1685,8 @@ const ICON_CHEV_DOWN = 'M6 9l6 6 6-6';
 const ICON_ZOOM_IN = 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4M8 11h6M11 8v6';
 const ICON_ZOOM_OUT = 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4M8 11h6';
 const ICON_RESET = 'M3 12a9 9 0 109-9 9.75 9.75 0 00-6.74 2.74L3 8M3 3v5h5';
+const ICON_FILM = 'M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2zM7.5 3v18M16.5 3v18M3 8h4.5M3 12h18M3 16h4.5M16.5 8H21M16.5 16H21';
+const ICON_SHUFFLE = 'M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5';
 const ICON_REPLACE = 'M16 3l4 4-4 4M20 7H8a4 4 0 00-4 4M8 21l-4-4 4-4M4 17h12a4 4 0 004-4';
 const ICON_SCISSORS = 'M6 9a3 3 0 100-6 3 3 0 000 6zM6 21a3 3 0 100-6 3 3 0 000 6zM20 4L8.12 15.88M14.47 14.48L20 20M8.12 8.12L12 12';
 const ICON_TRASH = 'M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6';
@@ -1630,11 +1700,12 @@ function slotLabel(index: number, count: number, slot: SlotState, selected: bool
 }
 
 function SlotView(props: SlotViewProps) {
-  const { index, count, rect, s, radius, slot, selected, onTap, onTransform, onNudge, onDeselect, onGestureStart } = props;
+  const { index, count, rect, film, s, radius, slot, selected, onTap, onTransform, onNudge, onDeselect, onGestureStart } = props;
   const { onUp, onDown, onRemove, onReplace, onTrim, trimming, scrub, playing, released, sound, onPlayBlocked } = props;
   const onPlayBlockedRef = useRef(onPlayBlocked);
   onPlayBlockedRef.current = onPlayBlocked;
   const m = slot.media;
+  const pic = film?.opening ?? rect; // where the picture goes: the whole card, or its film frame's opening
   const el = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
 
@@ -1786,7 +1857,7 @@ function SlotView(props: SlotViewProps) {
     gesture.current.moved += Math.abs(dx * s) + Math.abs(dy * s);
     if (gesture.current.moved > 6) {
       if (!selected) onGestureStart();
-      const ov = overflow(rect, m.w, m.h, t.zoom);
+      const ov = overflow(pic, m.w, m.h, t.zoom);
       apply({ ...t, x: ov.x > 0 ? t.x + dx / ov.x : 0, y: ov.y > 0 ? t.y + dy / ov.y : 0 });
     }
   };
@@ -1875,7 +1946,7 @@ function SlotView(props: SlotViewProps) {
     };
   }, [m]);
 
-  const d = m ? mediaRect(rect, m.w, m.h, slot.t) : null;
+  const d = m ? mediaRect(pic, m.w, m.h, slot.t) : null;
   const mediaStyle: React.CSSProperties | undefined = d
     ? { left: (d.x - rect.x) * s, top: (d.y - rect.y) * s, width: d.w * s, height: d.h * s }
     : undefined;
@@ -1895,6 +1966,7 @@ function SlotView(props: SlotViewProps) {
       {m?.kind === 'video' && (
         <video ref={video} data-media-id={m.id} data-from={from} src={m.url} style={mediaStyle} loop muted playsInline preload="auto" />
       )}
+      {film && <FilmOverlay frame={film} card={rect} s={s} />}
       {!m && (
         <div className="placeholder" aria-hidden="true">
           <DitherField />

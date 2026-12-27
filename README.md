@@ -42,6 +42,15 @@
 - In the editor, tap the title to change the cards or the frame. Fewer cards takes out empty slots first, then cards from the end, and **Undo** puts them back.
 - Picked fewer things than cards? **Use 4 cards** (or however many you have) sits next to **Add more**. Picked more than fit? The toast offers to add cards for them.
 
+## Film frames
+
+Tap the film icon next to **Export** to give every card the black border of a scanned negative:
+
+- **Strip:** a rounded black mask on pale film, with slivers of sprocket holes and small steps left by the film holder.
+- **Black:** a plain black border to the edge of the card, uneven, with softly rounded picture corners.
+
+No two frames match: thickness, corners, notches and edges are generated for each photo or clip, and stay with it when you reorder. **Shuffle** draws new ones for every card.
+
 ## Trim a clip
 
 Select a video and tap ✂ in its action bar, or tap its length in the corner. The bottom panel becomes a filmstrip:
@@ -102,6 +111,7 @@ Built with Vite, React and TypeScript, `vite-plugin-pwa` for offline and install
 |---|---|
 | `src/App.tsx` | screens, editor, gestures, install guide |
 | `src/layout.ts` | format sizes, slot geometry, pan and zoom math, shared by preview and export so the preview is exact |
+| `src/film.ts` | film frames, generated from a seed; the preview and the exporter share the drawing code |
 | `src/media.ts` | loading photos and videos (dimensions, rotation, duration, audio) |
 | `src/exporter.ts` | canvas rendering, MP4 encoding, save and share |
 | `src/Trimmer.tsx`, `src/trim.ts` | the clip trimmer, and the trim math shared with export |

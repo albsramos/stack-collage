@@ -20,6 +20,7 @@ import {
   type InputVideoTrack,
 } from 'mediabunny';
 import { IDENTITY, clamp, computeSlots, mediaRect, type Format, type LayoutOpts, type Rect, type Transform } from './layout';
+import { filmOverlay, type FilmFrame } from './film';
 import type { Media } from './media';
 import { trimmedMedia, type Trim } from './trim';
 import { note } from './diag';
@@ -36,6 +37,8 @@ export interface ExportOpts {
   layout: LayoutOpts;
   slots: SlotState[];
   background: string;
+  /** A film frame per slot, or null for plain cards. */
+  film: FilmFrame[] | null;
   scale: 1 | 2; // 1 = 1080 wide (Instagram native), 2 = 2160 wide
   audioFrom: number | null; // slot index or null for silent
   maxDuration: number; // seconds
@@ -83,12 +86,24 @@ function drawBackground(ctx: CanvasRenderingContext2D, o: ExportOpts) {
   ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
 }
 
+/** Where each slot's picture goes: the whole card, or the opening of its film frame. */
+const pictureRects = (o: ExportOpts): Rect[] => o.film?.map((f) => f.opening) ?? computeSlots(o.format, o.layout);
+
+type Overlay = ReturnType<typeof filmOverlay>;
+
+/** The film frames, drawn once: they don't change from one video frame to the next. */
+function filmOverlays(o: ExportOpts): Overlay[] {
+  const cards = computeSlots(o.format, o.layout);
+  return o.film?.map((f, i) => filmOverlay(f, cards[i], o.scale)) ?? [];
+}
+
 /** Draw the slots `only` selects (all by default). Slots never overlap, so each can be redrawn on its own. */
 function drawSlots(
   ctx: CanvasRenderingContext2D,
   o: ExportOpts,
   rects: Rect[],
   sources: SlotSource[],
+  overlays: Overlay[],
   only: (i: number) => boolean = () => true,
   repaint = false,
 ) {
@@ -115,6 +130,12 @@ function drawSlots(
       ctx.fillRect(r.x, r.y, r.w, r.h);
     }
     ctx.restore();
+    const film = overlays[i];
+    if (!film) return;
+    // Over the last frame, only the part above the picture: the rest is there already, and the card's outer edge
+    // is antialiased, so drawing it again and again would harden it.
+    if (repaint) ctx.drawImage(film.canvas, r.x - film.x, r.y - film.y, r.w, r.h, r.x, r.y, r.w, r.h);
+    else ctx.drawImage(film.canvas, film.x, film.y);
   });
 }
 
@@ -140,9 +161,8 @@ async function exportImage(o: ExportOpts): Promise<ExportResult> {
   const W = o.format.w * o.scale;
   const H = o.format.h * o.scale;
   const { c, ctx } = makeCanvas(W, H);
-  const rects = computeSlots(o.format, o.layout);
   drawBackground(ctx, o);
-  drawSlots(ctx, o, rects, o.slots.map(photoSource));
+  drawSlots(ctx, o, pictureRects(o), o.slots.map(photoSource), filmOverlays(o));
   o.onProgress?.(1);
   const blob = await new Promise<Blob>((res, rej) =>
     c.toBlob((b) => (b ? res(b) : rej(new Error('Could not encode image'))), 'image/jpeg', 0.95),
@@ -534,7 +554,7 @@ async function exportVideo(o: ExportOpts): Promise<ExportResult> {
   const total = Math.max(1, Math.round(duration * FPS));
 
   note(
-    `Export ${W}×${H} (${k}×), ${o.slots.length} slots: ` +
+    `Export ${W}×${H} (${k}×), ${o.slots.length} slots${o.film ? ', film frames' : ''}: ` +
       o.slots.map((s) => (s.media ? `${s.media.kind}${s.trim ? ' trimmed' : ''}` : 'empty')).join(', ') +
       `; ${duration.toFixed(2)} s, ${total} frames, sound from ${o.audioFrom === null ? 'none' : `slot ${o.audioFrom + 1}`}`,
   );
@@ -591,7 +611,8 @@ async function encodeVideo(
   total: number,
 ): Promise<{ warning?: string }> {
   const k = o.scale;
-  const rects = computeSlots(o.format, o.layout);
+  const rects = pictureRects(o);
+  const overlays = filmOverlays(o);
   const { c, ctx } = makeCanvas(o.format.w * k, o.format.h * k);
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: sink.fastStart }), target: sink.target });
   const videoSource = new CanvasSource(c, {
@@ -672,11 +693,12 @@ async function encodeVideo(
       // Photos don't change: draw them once and from then on redraw only the video slots. Downscaling a 12–48 MP
       // photo 1,800 times (60 s × 30 fps) was most of the per-frame work.
       drawBackground(ctx, o);
-      drawSlots(ctx, o, rects, o.slots.map(photoSource), (i) => !isVideo(i));
+      drawSlots(ctx, o, rects, o.slots.map(photoSource), overlays, (i) => !isVideo(i));
       for (let f = 0; f < total; f++) {
         checkAborted();
         const frames = await Promise.all(o.slots.map((_, i) => feeds[i]?.next() ?? null));
-        drawSlots(ctx, o, rects, frames, isVideo, true);
+        // The first frame draws the whole card; after that only the picture in it changes.
+        drawSlots(ctx, o, rects, frames, overlays, isVideo, f > 0);
         if (f === 0) {
           // The encoder is created on the first frame. Safari answers "not supported" when it can't get one, and
           // it couldn't with three iPhone 4K clips' decoders already open. So with frame 0 drawn, free the

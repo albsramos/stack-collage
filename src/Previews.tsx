@@ -1,26 +1,28 @@
 import { useEffect, useRef } from 'react';
 import { BAYER } from './orb';
 import { ditherTo } from './dither';
-import { computeSlots, mediaRect, type Format, type LayoutOpts } from './layout';
+import { computeSlots, mediaRect, type Format, type LayoutOpts, type Rect } from './layout';
 import type { SlotState } from './exporter';
+import { PAPER, filmOverlay, type FilmFrame } from './film';
 
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** A still of the collage as it looks in the editor, drawn from the preview's own <img>/<video> elements. */
-export function snapshot(format: Format, layout: LayoutOpts, slots: SlotState[], w: number): HTMLCanvasElement {
+export function snapshot(format: Format, layout: LayoutOpts, slots: SlotState[], film: FilmFrame[] | null, w: number): HTMLCanvasElement {
   const k = w / format.w;
   const c = document.createElement('canvas');
   c.width = Math.round(w);
   c.height = Math.round(format.h * k);
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#000';
+  ctx.fillStyle = film ? PAPER : '#000';
   ctx.fillRect(0, 0, c.width, c.height);
   ctx.imageSmoothingQuality = 'high';
   const rects = computeSlots(format, layout);
   slots.forEach((s, i) => {
     const el = document.querySelector(`[data-slot="${i}"]`)?.parentElement?.querySelector<HTMLImageElement | HTMLVideoElement>('img, video');
     if (!s.media || !el) return;
-    const r = { x: rects[i].x * k, y: rects[i].y * k, w: rects[i].w * k, h: rects[i].h * k };
+    const at = film ? film[i].opening : rects[i];
+    const r = { x: at.x * k, y: at.y * k, w: at.w * k, h: at.h * k };
     ctx.save();
     ctx.beginPath();
     ctx.roundRect(r.x, r.y, r.w, r.h, layout.radius * k);
@@ -32,6 +34,10 @@ export function snapshot(format: Format, layout: LayoutOpts, slots: SlotState[],
       // a video that hasn't decoded a frame yet: leave the slot black
     }
     ctx.restore();
+    if (film) {
+      const o = filmOverlay(film[i], rects[i], k);
+      ctx.drawImage(o.canvas, o.x, o.y);
+    }
   });
   return c;
 }
@@ -114,4 +120,19 @@ export function DitherField() {
     };
   }, []);
   return <canvas ref={ref} className="dither-field" aria-hidden="true" />;
+}
+
+/** A card's film frame over its picture in the editor, drawn at the screen's own resolution. */
+export function FilmOverlay(p: { frame: FilmFrame; card: Rect; s: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current!;
+    const k = p.s * Math.min(3, window.devicePixelRatio || 1);
+    c.width = Math.round(p.card.w * k);
+    c.height = Math.round(p.card.h * k);
+    const ctx = c.getContext('2d')!;
+    ctx.setTransform(k, 0, 0, k, -p.card.x * k, -p.card.y * k);
+    p.frame.paint(ctx);
+  }, [p.frame, p.card.x, p.card.y, p.card.w, p.card.h, p.s]);
+  return <canvas ref={ref} className="film-overlay" aria-hidden="true" />;
 }

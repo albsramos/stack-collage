@@ -176,7 +176,7 @@ button:not(:disabled):active { transform: scale(0.97); }
 
 /* ---------- top bar ---------- */
 .topbar {
-  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; padding: 8px 12px; min-height: 56px;
+  display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 8px; padding: 8px 12px; min-height: 56px;
 }
 .topbar .title {
   justify-self: center; display: flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 10px;
@@ -219,6 +219,7 @@ button.wide { width: 100%; padding: 13px; min-height: 46px; }
   container-type: size; /* short slots (4–5 cards) restyle what's inside them, below */
 }
 .slot img, .slot video { position: absolute; max-width: none; pointer-events: none; animation: media-in 0.45s var(--ease-out); }
+.film-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .slot.selected::after {
   content: ''; position: absolute; inset: 0; border: 2px solid var(--accent); border-radius: inherit; pointer-events: none;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5); animation: fade 0.15s ease-out;
@@ -349,6 +350,11 @@ button.wide { width: 100%; padding: 13px; min-height: 46px; }
 .zoom-val.at-rest { color: var(--faint); }
 .slot-b .seg.move { flex: none; }
 .slot-b .done { flex: 1; height: 40px; min-width: 0; }
+
+.film-btn.lit { background: var(--accent-soft); color: var(--accent-text); }
+.film-seg { flex: 1; }
+.film-seg button { flex: 1 1 0; }
+.slot-b .shuffle { height: 40px; min-height: 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 
 /* Export: pick the size at the moment it matters */
 .sheet-title { font-size: 16px; font-weight: 600; letter-spacing: -0.015em; text-align: center; }
