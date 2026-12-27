@@ -56,8 +56,8 @@ vec3 grainAt(vec2 p) {
   // Clumps of several sizes, each turned so their grids never line up. The big ones are the mottling of flat areas.
   vec3 g = clumps(mat2(0.80, 0.60, -0.60, 0.80) * p / 1.25, 0u) * 0.95
          + clumps(mat2(0.36, 0.93, -0.93, 0.36) * p / 2.1, 1u) * 1.0
-         + clumps(mat2(0.97, -0.26, 0.26, 0.97) * p / 3.9, 2u) * 0.55
-         + clumps(mat2(0.62, -0.78, 0.78, 0.62) * p / 9.0, 3u) * 0.22;
+         + clumps(mat2(0.97, -0.26, 0.26, 0.97) * p / 3.9, 2u) * 0.34
+         + clumps(mat2(0.62, -0.78, 0.78, 0.62) * p / 9.0, 3u) * 0.10;
   // Mostly the layers' shared density, with some colour of their own.
   float all = dot(g, vec3(0.34, 0.42, 0.24));
   return mix(vec3(all) * 1.6, g, 0.30);
@@ -104,7 +104,7 @@ void main() {
 
   // 1. Grain is what the picture's made of, so it also moves edges: detail breaks up along the clumps.
   vec3 grain = grainAt(px / unit);
-  vec3 lin = resolved(uv + grain.rg * 0.32 * unit / size);
+  vec3 lin = resolved(uv + grain.rg * 0.24 * unit / size);
   float y = dot(lin, LUMA);
 
   // 2. Halation. A lamp in a dark room flares; a sunlit wall, in a scene that's bright all over, barely does.
@@ -127,12 +127,12 @@ void main() {
                  0.085, 0.915, 0.050,
                 -0.015, 0.055, 0.946) * lin, 0.0);
   // Grain as uneven exposure: the curve below makes it strongest in the midtones and quiet in black and white.
-  lin *= exp2(grain * 0.48);
+  lin *= exp2(grain * 0.25);
 
   // 4. Each layer's S-curve, over stops from mid grey. A little stray light keeps detail in the deepest blacks.
   // Layers alone would turn orange to mustard as red tops out before green; real dyes hold their hue better, so
   // part of the result is one curve for brightness that keeps the colour as it was.
-  lin = lin * 0.994 + 0.0055 * (1.0 + grain * 1.1);
+  lin = lin * 0.994 + 0.0055 * (1.0 + grain * 0.6);
   y = dot(lin, LUMA);
   vec3 low = vec3(0.034, 0.040, 0.026);
   vec3 high = vec3(0.955, 0.932, 0.900);
