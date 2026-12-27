@@ -151,7 +151,25 @@ const whole = (b: Rect): Rect => {
 const openingFor = (hole: Rect) => whole(inset(hole, [-TUCK, -TUCK, -TUCK, -TUCK]));
 
 export function filmFrame(border: FilmBorder, card: Rect, seed: number): FilmFrame {
-  return border === 'strip' ? stripFrame(card, seed) : blackFrame(card, seed);
+  if (border !== 'strip') return blackFrame(card, seed);
+  return card.h > card.w ? uprightStrip(card, seed) : stripFrame(card, seed);
+}
+
+/** A vertical shot: the camera was turned, so the strip runs down the card with its sprocket holes at the sides. */
+function uprightStrip(card: Rect, seed: number): FilmFrame {
+  // Drawn lying down from its own corner, then turned a quarter clockwise into place.
+  const lying = stripFrame({ x: 0, y: 0, w: card.h, h: card.w }, seed);
+  const o = lying.opening;
+  const right = card.x + card.w;
+  return {
+    opening: { x: right - o.y - o.h, y: card.y + o.x, w: o.h, h: o.w },
+    paint(ctx) {
+      ctx.save();
+      ctx.transform(0, 1, -1, 0, right, card.y);
+      lying.paint(ctx);
+      ctx.restore();
+    },
+  };
 }
 
 /**

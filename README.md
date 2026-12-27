@@ -5,7 +5,7 @@
 <h1 align="center">Stack</h1>
 
 <p align="center">
-  Stack 2 to 5 photos or videos into one 9:16 or 3:4 frame, and export it at full quality.<br>
+  Stack 1 to 5 photos or videos into one 9:16 or 3:4 frame, and export it at full quality.<br>
   Everything happens on your phone. Nothing is uploaded.
 </p>
 
@@ -28,7 +28,7 @@
     <td align="center" width="33%"><img src="docs/export.png" width="240" alt="Export: the collage renders dot by dot, then Ready"></td>
   </tr>
   <tr>
-    <td valign="top"><b>Pick a template.</b> Choose 2 to 5 cards (up to 4 in 3:4) and a 9:16 or 3:4 frame. The orb forms itself from dots, follows your finger, and reacts differently every time you tap.</td>
+    <td valign="top"><b>Pick a template.</b> Choose 1 to 5 cards (up to 4 in 3:4) and a 9:16 or 3:4 frame. The orb forms itself from dots, follows your finger, and reacts differently every time you tap.</td>
     <td valign="top"><b>Fill it.</b> Tap a slot or add several at once. Drag to reposition, pinch to zoom, and reorder or swap any slot. Tap ✂ on a video to keep just the part you want.</td>
     <td valign="top"><b>Export.</b> Your collage assembles itself dot by dot while it renders, then the orb pulses when it's ready. Save goes straight to the share sheet.</td>
   </tr>

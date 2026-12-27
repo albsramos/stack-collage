@@ -2,10 +2,10 @@
 
 export type FormatId = 'story' | 'post';
 export type RatioId = 'fill' | '16:9' | '3:2' | '4:3' | '1:1' | '4:5';
-export type Count = 2 | 3 | 4 | 5;
+export type Count = 1 | 2 | 3 | 4 | 5;
 
 /** Every card count the app offers, smallest first. */
-export const COUNTS: Count[] = [2, 3, 4, 5];
+export const COUNTS: Count[] = [1, 2, 3, 4, 5];
 /** The most cards any frame takes: the editor keeps this many slots, hiding the ones past the template's count. */
 export const MAX_SLOTS = 5;
 

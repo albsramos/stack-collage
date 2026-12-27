@@ -78,6 +78,9 @@ function fitTemplate(
   return { count, format: f, note: { msg, changed: 'format' } };
 }
 
+/** "1 card", "2 cards"… */
+const cardsLabel = (n: number) => `${n} card${n === 1 ? '' : 's'}`;
+
 /** A frame that can't take `count` cards is drawn in one that can (the one picking it would switch to). */
 const frameFor = (count: Count, format: FormatId): FormatId => fitTemplate(count, format, 'count').format!;
 
@@ -644,8 +647,10 @@ export default function App() {
   const hint = active.some((s) => s.media?.audioUnsupported)
     ? "This browser can't read the sound in some clips, so they'll export silent."
     : !hasSelected
-      ? 'Tap a photo or video to move, zoom, reorder or remove it.'
-      : anyVideo
+      ? count === 1
+        ? 'Tap the video to move, zoom, trim or remove it.'
+        : 'Tap a photo or video to move, zoom, reorder or remove it.'
+      : active.filter((s) => s.media?.kind === 'video').length > 1
         ? `Shorter clips loop to match the longest (max ${MAX_DURATION}s).`
         : null;
 
@@ -982,7 +987,7 @@ export default function App() {
                   </button>
                 ))}
               </div>
-              {filledCount > 1 && (
+              {count > 1 && filledCount > 1 && (
                 <button className="icon-btn all-btn" aria-label="Use on every card" onClick={() => effectOnAll(sel.effect)}>
                   All
                 </button>
@@ -1206,7 +1211,7 @@ export default function App() {
                   {/* Fewer things than cards: offer to drop the empty ones, right where Export is waiting on them. */}
                   {filledCount >= COUNTS[0] && (
                     <button className="fewer" onClick={() => changeTemplate(filledCount as Count, formatId)}>
-                      Use {filledCount} cards
+                      Use {cardsLabel(filledCount)}
                     </button>
                   )}
                   <button className="primary wide add" onClick={() => openPicker('fill')}>
@@ -1498,7 +1503,7 @@ function CountSeg(p: {
             className={`${on ? 'on' : ''}${on && p.adjusted ? ' adjusted' : ''}`}
             onClick={() => p.onPick(c)}
             aria-pressed={on}
-            aria-label={f !== p.formatId ? `${c} cards, switches the frame to ${FORMATS[f].label}` : `${c} cards`}
+            aria-label={f !== p.formatId ? `${cardsLabel(c)}, switches the frame to ${FORMATS[f].label}` : cardsLabel(c)}
           >
             {c}
             {f !== p.formatId && (
