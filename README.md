@@ -49,7 +49,9 @@
 - **Default:** cards edge to edge.
 - **Film:** every card gets the black border of a scanned negative. **Strip** is a rounded black mask on pale film, with slivers of sprocket holes; **Black** is a plain, uneven black border. No two match: each is generated for its photo or clip and stays with it when you reorder. The shuffle button draws new ones.
 
-**Effects** are for one photo or video. Tap it, then ✦ in its action bar. A film look is on its way; for now there's only None.
+**Effects** are for one photo or video. Tap it, then ✦ in its action bar. **All** gives every card the same one.
+
+- **Film:** colour negative film, modelled in the order it happens: halation (the red glow around bright light), dye layers that overlap and answer light differently (cream highlights, olive shadows, a soft roll-off instead of clipped white), denser colour, and grain that's strongest in the midtones and new on every video frame. A slider sets how much.
 
 ## Trim a clip
 
@@ -113,6 +115,7 @@ Built with Vite, React and TypeScript, `vite-plugin-pwa` for offline and install
 | `src/layout.ts` | format sizes, slot geometry, pan and zoom math, shared by preview and export so the preview is exact |
 | `src/film.ts` | film frames, generated from a seed; the preview and the exporter share the drawing code |
 | `src/looks.ts` | the lists behind both pickers: styles (whole stack) and effects (one photo) |
+| `src/filmlook.ts` | the film effect: one GPU shader for the preview and the export |
 | `src/media.ts` | loading photos and videos (dimensions, rotation, duration, audio) |
 | `src/exporter.ts` | canvas rendering, MP4 encoding, save and share |
 | `src/Trimmer.tsx`, `src/trim.ts` | the clip trimmer, and the trim math shared with export |

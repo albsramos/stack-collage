@@ -219,6 +219,7 @@ button.wide { width: 100%; padding: 13px; min-height: 46px; }
   container-type: size; /* short slots (4–5 cards) restyle what's inside them, below */
 }
 .slot img, .slot video { position: absolute; max-width: none; pointer-events: none; animation: media-in 0.45s var(--ease-out); }
+.effect-view { position: absolute; pointer-events: none; }
 .film-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .slot.selected::after {
   content: ''; position: absolute; inset: 0; border: 2px solid var(--accent); border-radius: inherit; pointer-events: none;
@@ -357,7 +358,8 @@ button.wide { width: 100%; padding: 13px; min-height: 46px; }
 .seg.fill { flex: 1; }
 .seg.fill button { flex: 1 1 0; min-width: 0; }
 .slot-b .seg.fill { flex: 2 1 0; }
-.seg .soon { margin-left: 6px; font: 500 10px/1 var(--mono); }
+.slot-b .amount { flex: 1.6; min-width: 0; accent-color: var(--accent); }
+.all-btn { font-size: 14px; font-weight: 600; }
 
 /* Export: pick the size at the moment it matters */
 .sheet-title { font-size: 16px; font-weight: 600; letter-spacing: -0.015em; text-align: center; }

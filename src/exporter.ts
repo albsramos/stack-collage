@@ -20,8 +20,9 @@ import {
   type InputVideoTrack,
 } from 'mediabunny';
 import { IDENTITY, clamp, computeSlots, mediaRect, type Format, type LayoutOpts, type Rect, type Transform } from './layout';
-import { filmOverlay, type FilmFrame } from './film';
-import type { EffectId } from './looks';
+import { filmOverlay, filmSeed, type FilmFrame } from './film';
+import { openFilmLab, type FilmLab } from './filmlook';
+import type { Effect } from './looks';
 import type { Media } from './media';
 import { trimmedMedia, type Trim } from './trim';
 import { note } from './diag';
@@ -32,7 +33,7 @@ export interface SlotState {
   /** Video only: the part of the clip that's kept. Cleared when the clip is replaced. */
   trim?: Trim;
   /** This photo's or clip's own effect, whatever the stack's style. Cleared when it's replaced. */
-  effect?: EffectId;
+  effect?: Effect;
 }
 
 export interface ExportOpts {
@@ -92,6 +93,39 @@ function drawBackground(ctx: CanvasRenderingContext2D, o: ExportOpts) {
 /** Where each slot's picture goes: the whole card, or the opening of its film frame. */
 const pictureRects = (o: ExportOpts): Rect[] => o.film?.map((f) => f.opening) ?? computeSlots(o.format, o.layout);
 
+/** What the slots are drawn with, besides their pictures. */
+interface Kit {
+  overlays: Overlay[];
+  /** Develops pictures that have an effect. Null when none do. */
+  lab: FilmLab | null;
+  /** A slot's picture on its own, on its way to the lab. */
+  bench: ReturnType<typeof makeCanvas>;
+}
+
+const openKit = (o: ExportOpts): Kit => ({
+  overlays: filmOverlays(o),
+  lab: o.slots.some((s) => s.media && s.effect) ? openFilmLab() : null,
+  bench: makeCanvas(1, 1),
+});
+
+/** Apply the slot's effect to its picture, at the slot's output size. */
+function develop(kit: Kit, s: SlotState, effect: Effect, src: NonNullable<SlotSource>, r: Rect, k: number, frame: number) {
+  const { c, ctx } = kit.bench;
+  const w = Math.round(r.w);
+  const h = Math.round(r.h);
+  if (c.width !== w || c.height !== h) {
+    c.width = w;
+    c.height = h;
+    ctx.imageSmoothingQuality = 'high'; // resizing resets it
+  }
+  const d = src.cropped ? { x: 0, y: 0, w, h } : mediaRect({ x: 0, y: 0, w, h }, s.media!.w, s.media!.h, s.t);
+  ctx.drawImage(src.src, d.x, d.y, d.w, d.h);
+  const out = kit.lab?.develop(c, { w, h, unit: k, amount: effect.amount, seed: filmSeed(s.media!.id, 0), frame });
+  // Exporting without the effect that was asked for would only show once the file is saved: say so now.
+  if (!out) throw new Error("This device's graphics couldn't apply the film effect. Turn it off and try again.");
+  return { out, w, h };
+}
+
 type Overlay = ReturnType<typeof filmOverlay>;
 
 /** The film frames, drawn once: they don't change from one video frame to the next. */
@@ -106,7 +140,8 @@ function drawSlots(
   o: ExportOpts,
   rects: Rect[],
   sources: SlotSource[],
-  overlays: Overlay[],
+  kit: Kit,
+  frame = 0,
   only: (i: number) => boolean = () => true,
   repaint = false,
 ) {
@@ -123,7 +158,10 @@ function drawSlots(
     }
     ctx.save();
     clipSlot(ctx, r, o.layout.radius * k);
-    if (s.media && src?.cropped) {
+    if (s.media && src && s.effect) {
+      const { out, w, h } = develop(kit, s, s.effect, src, r, k, frame);
+      ctx.drawImage(out, 0, 0, w, h, r.x, r.y, r.w, r.h);
+    } else if (s.media && src?.cropped) {
       ctx.drawImage(src.src, r.x, r.y, r.w, r.h);
     } else if (s.media && src) {
       const d = mediaRect(r, s.media.w, s.media.h, s.t);
@@ -133,7 +171,7 @@ function drawSlots(
       ctx.fillRect(r.x, r.y, r.w, r.h);
     }
     ctx.restore();
-    const film = overlays[i];
+    const film = kit.overlays[i];
     if (!film) return;
     // Over the last frame, only the part above the picture: the rest is there already, and the card's outer edge
     // is antialiased, so drawing it again and again would harden it.
@@ -164,8 +202,10 @@ async function exportImage(o: ExportOpts): Promise<ExportResult> {
   const W = o.format.w * o.scale;
   const H = o.format.h * o.scale;
   const { c, ctx } = makeCanvas(W, H);
+  const kit = openKit(o);
   drawBackground(ctx, o);
-  drawSlots(ctx, o, pictureRects(o), o.slots.map(photoSource), filmOverlays(o));
+  drawSlots(ctx, o, pictureRects(o), o.slots.map(photoSource), kit);
+  kit.lab?.dispose();
   o.onProgress?.(1);
   const blob = await new Promise<Blob>((res, rej) =>
     c.toBlob((b) => (b ? res(b) : rej(new Error('Could not encode image'))), 'image/jpeg', 0.95),
@@ -558,7 +598,7 @@ async function exportVideo(o: ExportOpts): Promise<ExportResult> {
 
   note(
     `Export ${W}×${H} (${k}×), ${o.slots.length} slots${o.film ? ', film frames' : ''}: ` +
-      o.slots.map((s) => (s.media ? `${s.media.kind}${s.trim ? ' trimmed' : ''}` : 'empty')).join(', ') +
+      o.slots.map((s) => (s.media ? `${s.media.kind}${s.trim ? ' trimmed' : ''}${s.effect ? ` ${s.effect.id} ${Math.round(s.effect.amount * 100)}%` : ''}` : 'empty')).join(', ') +
       `; ${duration.toFixed(2)} s, ${total} frames, sound from ${o.audioFrom === null ? 'none' : `slot ${o.audioFrom + 1}`}`,
   );
   const video = await pickVideoConfig(W, H, outputBitrate(k));
@@ -615,7 +655,7 @@ async function encodeVideo(
 ): Promise<{ warning?: string }> {
   const k = o.scale;
   const rects = pictureRects(o);
-  const overlays = filmOverlays(o);
+  const kit = openKit(o);
   const { c, ctx } = makeCanvas(o.format.w * k, o.format.h * k);
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: sink.fastStart }), target: sink.target });
   const videoSource = new CanvasSource(c, {
@@ -696,12 +736,12 @@ async function encodeVideo(
       // Photos don't change: draw them once and from then on redraw only the video slots. Downscaling a 12–48 MP
       // photo 1,800 times (60 s × 30 fps) was most of the per-frame work.
       drawBackground(ctx, o);
-      drawSlots(ctx, o, rects, o.slots.map(photoSource), overlays, (i) => !isVideo(i));
+      drawSlots(ctx, o, rects, o.slots.map(photoSource), kit, 0, (i) => !isVideo(i));
       for (let f = 0; f < total; f++) {
         checkAborted();
         const frames = await Promise.all(o.slots.map((_, i) => feeds[i]?.next() ?? null));
         // The first frame draws the whole card; after that only the picture in it changes.
-        drawSlots(ctx, o, rects, frames, overlays, isVideo, f > 0);
+        drawSlots(ctx, o, rects, frames, kit, f, isVideo, f > 0);
         if (f === 0) {
           // The encoder is created on the first frame. Safari answers "not supported" when it can't get one, and
           // it couldn't with three iPhone 4K clips' decoders already open. So with frame 0 drawn, free the
@@ -804,6 +844,7 @@ async function encodeVideo(
     throw e;
   } finally {
     window.clearInterval(watch);
+    kit.lab?.dispose();
     o.signal?.removeEventListener('abort', onAbort);
     const closing = Promise.all(feeds.map((f) => f?.close().catch(() => {})));
     if (!stalled) await closing;

@@ -26,9 +26,9 @@ import { diagReport, diagStart } from './diag';
 import { clipLength, isTrimmed, trimOf, type Trim } from './trim';
 import type { ExportResult, SlotState } from './exporter';
 import { Orb } from './Orb';
-import { DitherField, FilmOverlay, LookPreview, snapshot } from './Previews';
+import { DitherField, EffectView, FilmOverlay, LookPreview, snapshot } from './Previews';
 import { FILM_BORDERS, PAPER, filmFrame, filmLayout, filmSeed, type FilmFrame } from './film';
-import { EFFECTS, STYLES, type EffectId, type StackStyle } from './looks';
+import { DEFAULT_AMOUNT, EFFECTS, STYLES, type Effect, type StackStyle } from './looks';
 
 // The exporter pulls in mediabunny (~200 KB gzipped). It's kept out of the startup bundle but loaded right after
 // startup (see warmExporter), so Export never waits on it. One shared promise; a failure resets it for a retry.
@@ -401,8 +401,11 @@ export default function App() {
     setSlots((prev) => prev.map((s, k) => (k === i ? { ...s, t } : s)));
   const setTrim = (i: number, trim: Trim | undefined) =>
     setSlots((prev) => prev.map((s, k) => (k === i ? { ...s, trim } : s)));
-  const setEffect = (i: number, effect: EffectId) =>
+  const setEffect = (i: number, effect: Effect | undefined) =>
     setSlots((prev) => prev.map((s, k) => (k === i ? { ...s, effect } : s)));
+  /** Give every card the same effect as this one, "None" included. */
+  const effectOnAll = (effect: Effect | undefined) =>
+    setSlots((prev) => prev.map((s, k) => (k < count && s.media ? { ...s, effect } : s)));
   const openTool = (kind: 'trim' | 'effect', i: number) => {
     const id = slots[i]?.media?.id;
     if (!id) return;
@@ -961,24 +964,48 @@ export default function App() {
                 <span className="seg-label" aria-hidden="true">
                   Effect
                 </span>
-                {EFFECTS.map((o) => {
-                  const on = (sel.effect ?? 'none') === o.id;
-                  return (
-                    <button
-                      key={o.id}
-                      className={on ? 'on' : ''}
-                      aria-pressed={on}
-                      disabled={o.soon}
-                      onClick={() => setEffect(selected, o.id)}
-                    >
-                      {o.label}
-                      {o.soon && <span className="soon">soon</span>}
-                    </button>
-                  );
-                })}
+                <button
+                  className={sel.effect ? '' : 'on'}
+                  aria-pressed={!sel.effect}
+                  onClick={() => setEffect(selected, undefined)}
+                >
+                  None
+                </button>
+                {EFFECTS.map((o) => (
+                  <button
+                    key={o.id}
+                    className={sel.effect?.id === o.id ? 'on' : ''}
+                    aria-pressed={sel.effect?.id === o.id}
+                    onClick={() => setEffect(selected, { id: o.id, amount: sel.effect?.amount ?? DEFAULT_AMOUNT })}
+                  >
+                    {o.label}
+                  </button>
+                ))}
               </div>
+              {filledCount > 1 && (
+                <button className="icon-btn all-btn" aria-label="Use on every card" onClick={() => effectOnAll(sel.effect)}>
+                  All
+                </button>
+              )}
             </div>
             <div className="slot-b">
+              {sel.effect && (
+                <>
+                  <input
+                    type="range"
+                    className="amount"
+                    aria-label="Effect strength"
+                    min={0.1}
+                    max={1}
+                    step={0.01}
+                    value={sel.effect.amount}
+                    onChange={(e) => setEffect(selected, { ...sel.effect!, amount: +e.target.value })}
+                  />
+                  <span className="zoom-val" aria-hidden="true">
+                    {Math.round(sel.effect.amount * 100)}%
+                  </span>
+                </>
+              )}
               <button className="primary done" onClick={() => setTool(null)}>
                 Done
               </button>
@@ -2033,6 +2060,7 @@ function SlotView(props: SlotViewProps) {
       {m?.kind === 'video' && (
         <video ref={video} data-media-id={m.id} data-from={from} src={m.url} style={mediaStyle} loop muted playsInline preload="auto" />
       )}
+      {m && slot.effect && <EffectView media={m} effect={slot.effect} pic={pic} card={rect} t={slot.t} s={s} frozen={released} />}
       {film && <FilmOverlay frame={film} card={rect} s={s} />}
       {!m && (
         <div className="placeholder" aria-hidden="true">

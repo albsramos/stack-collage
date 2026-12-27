@@ -22,13 +22,16 @@ export interface StackStyle {
   };
 }
 
-export type EffectId = 'none' | 'film';
+export type EffectId = 'film';
 
-/**
- * `soon` effects are listed but can't be picked. To ship one: draw it in the editor's slot, in `snapshot` and in the
- * exporter's `drawSlots` (between the picture and its film frame), then drop the flag.
- */
-export const EFFECTS: { id: EffectId; label: string; soon?: boolean }[] = [
-  { id: 'none', label: 'None' },
-  { id: 'film', label: 'Film', soon: true },
-];
+/** The pickable effects; "None" is no effect at all. Each is drawn by `develop` in filmlook.ts. */
+export const EFFECTS: { id: EffectId; label: string }[] = [{ id: 'film', label: 'Film' }];
+
+/** An effect on one photo or clip. */
+export interface Effect {
+  id: EffectId;
+  /** 0…1: how much of it, over the plain picture. */
+  amount: number;
+}
+
+export const DEFAULT_AMOUNT = 0.85;
