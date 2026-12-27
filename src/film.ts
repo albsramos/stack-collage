@@ -5,10 +5,9 @@
 import type { LayoutOpts, Rect } from './layout';
 
 /** strip: the pale film strip shows around the black, with slivers of sprocket holes. black: just the black border. */
-export type FilmLook = 'off' | 'strip' | 'black';
+export type FilmBorder = 'strip' | 'black';
 
-export const FILM_LOOKS: { id: FilmLook; label: string }[] = [
-  { id: 'off', label: 'Off' },
+export const FILM_BORDERS: { id: FilmBorder; label: string }[] = [
   { id: 'strip', label: 'Strip' },
   { id: 'black', label: 'Black' },
 ];
@@ -151,8 +150,8 @@ const whole = (b: Rect): Rect => {
 };
 const openingFor = (hole: Rect) => whole(inset(hole, [-TUCK, -TUCK, -TUCK, -TUCK]));
 
-export function filmFrame(look: Exclude<FilmLook, 'off'>, card: Rect, seed: number): FilmFrame {
-  return look === 'strip' ? stripFrame(card, seed) : blackFrame(card, seed);
+export function filmFrame(border: FilmBorder, card: Rect, seed: number): FilmFrame {
+  return border === 'strip' ? stripFrame(card, seed) : blackFrame(card, seed);
 }
 
 /**

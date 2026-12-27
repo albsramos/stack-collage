@@ -298,6 +298,7 @@ button.wide { width: 100%; padding: 13px; min-height: 46px; }
 }
 /* A narrow frame (9:16): drop the Move label so the edit row still fits; the arrows say it. */
 @container (max-width: 340px) { .slot-b .seg.move .seg-label { display: none; } }
+@container (max-width: 300px) { .slot-b .done { padding-inline: 2px; } }
 .slot-a, .slot-b { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; }
 .slot-a input[type='range'] { flex: 1; min-width: 0; accent-color: var(--accent); }
 .slot-b > * { animation: fade 0.15s ease-out; }
@@ -351,10 +352,12 @@ button.wide { width: 100%; padding: 13px; min-height: 46px; }
 .slot-b .seg.move { flex: none; }
 .slot-b .done { flex: 1; height: 40px; min-width: 0; }
 
-.film-btn.lit { background: var(--accent-soft); color: var(--accent-text); }
-.film-seg { flex: 1; }
-.film-seg button { flex: 1 1 0; }
-.slot-b .shuffle { height: 40px; min-height: 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.icon.lit { background: var(--accent-soft); color: var(--accent-text); }
+/* A group that takes the row's spare width, its options sharing it. */
+.seg.fill { flex: 1; }
+.seg.fill button { flex: 1 1 0; min-width: 0; }
+.slot-b .seg.fill { flex: 2 1 0; }
+.seg .soon { margin-left: 6px; font: 500 10px/1 var(--mono); }
 
 /* Export: pick the size at the moment it matters */
 .sheet-title { font-size: 16px; font-weight: 600; letter-spacing: -0.015em; text-align: center; }
@@ -499,9 +502,9 @@ button.wide { width: 100%; padding: 13px; min-height: 46px; }
   .slot.selected .badge { display: none; }
 }
 @container (max-height: 96px) { .placeholder > .slot-num { display: none; } }
-/* A narrow frame (9:16 on a phone held sideways): the bar spans the slot and its buttons share the width, so none
-   is cut off at the slot's edge. */
-@container (max-width: 240px) {
+/* A narrow frame (9:16 on most phones): the bar spans the slot and its buttons share the width, so all six of a
+   clip's fit. */
+@container (max-width: 330px) {
   .slot-actions { left: 4px; right: 4px; justify-content: space-between; }
   .slot-actions button { flex: 1 1 0; width: auto; min-width: 0; }
 }

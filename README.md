@@ -42,14 +42,14 @@
 - In the editor, tap the title to change the cards or the frame. Fewer cards takes out empty slots first, then cards from the end, and **Undo** puts them back.
 - Picked fewer things than cards? **Use 4 cards** (or however many you have) sits next to **Add more**. Picked more than fit? The toast offers to add cards for them.
 
-## Film frames
+## Style and effects
 
-Tap the film icon next to **Export** to give every card the black border of a scanned negative:
+**Style** is for the whole stack. Tap the frame icon next to **Export**:
 
-- **Strip:** a rounded black mask on pale film, with slivers of sprocket holes and small steps left by the film holder.
-- **Black:** a plain black border to the edge of the card, uneven, with softly rounded picture corners.
+- **Default:** cards edge to edge.
+- **Film:** every card gets the black border of a scanned negative. **Strip** is a rounded black mask on pale film, with slivers of sprocket holes; **Black** is a plain, uneven black border. No two match: each is generated for its photo or clip and stays with it when you reorder. The shuffle button draws new ones.
 
-No two frames match: thickness, corners, notches and edges are generated for each photo or clip, and stay with it when you reorder. **Shuffle** draws new ones for every card.
+**Effects** are for one photo or video. Tap it, then ✦ in its action bar. A film look is on its way; for now there's only None.
 
 ## Trim a clip
 
@@ -112,6 +112,7 @@ Built with Vite, React and TypeScript, `vite-plugin-pwa` for offline and install
 | `src/App.tsx` | screens, editor, gestures, install guide |
 | `src/layout.ts` | format sizes, slot geometry, pan and zoom math, shared by preview and export so the preview is exact |
 | `src/film.ts` | film frames, generated from a seed; the preview and the exporter share the drawing code |
+| `src/looks.ts` | the lists behind both pickers: styles (whole stack) and effects (one photo) |
 | `src/media.ts` | loading photos and videos (dimensions, rotation, duration, audio) |
 | `src/exporter.ts` | canvas rendering, MP4 encoding, save and share |
 | `src/Trimmer.tsx`, `src/trim.ts` | the clip trimmer, and the trim math shared with export |

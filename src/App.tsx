@@ -27,7 +27,8 @@ import { clipLength, isTrimmed, trimOf, type Trim } from './trim';
 import type { ExportResult, SlotState } from './exporter';
 import { Orb } from './Orb';
 import { DitherField, FilmOverlay, LookPreview, snapshot } from './Previews';
-import { FILM_LOOKS, PAPER, filmFrame, filmLayout, filmSeed, type FilmFrame, type FilmLook } from './film';
+import { FILM_BORDERS, PAPER, filmFrame, filmLayout, filmSeed, type FilmFrame } from './film';
+import { EFFECTS, STYLES, type EffectId, type StackStyle } from './looks';
 
 // The exporter pulls in mediabunny (~200 KB gzipped). It's kept out of the startup bundle but loaded right after
 // startup (see warmExporter), so Export never waits on it. One shared promise; a failure resets it for a retry.
@@ -153,19 +154,25 @@ export default function App() {
   const [previewSound, setPreviewSound] = useState(false);
   const [hasSelected, setHasSelected] = useState(false);
   const [plainLayout, setLayout] = useState<LayoutOpts>(defaultLayout(3, 'story'));
-  // Film frames: the look, and a number that reshuffles every card's frame. It starts random, so each visit differs.
-  const [filmLook, setFilmLook] = useState<FilmLook>('off');
-  const [filmRoll, setFilmRoll] = useState(() => Math.floor(Math.random() * 2 ** 31));
-  const [filmOpen, setFilmOpen] = useState(false);
-  const layout = useMemo(() => (filmLook === 'off' ? plainLayout : filmLayout(plainLayout)), [plainLayout, filmLook]);
-  const bg = filmLook === 'off' ? '#000000' : PAPER; // black is never visible: plain cards fill the frame
+  // The whole stack's style (effects are per photo, on its slot). The film roll starts random, so each visit differs.
+  const [style, setStyle] = useState<StackStyle>(() => ({
+    id: 'default',
+    film: { border: 'strip', roll: Math.floor(Math.random() * 2 ** 31) },
+  }));
+  const setFilm = (f: Partial<StackStyle['film']>) => setStyle((v) => ({ ...v, film: { ...v.film, ...f } }));
+  const [styleOpen, setStyleOpen] = useState(false);
+  const filmOn = style.id === 'film';
+  const layout = useMemo(() => (filmOn ? filmLayout(plainLayout) : plainLayout), [plainLayout, filmOn]);
+  const bg = filmOn ? PAPER : '#000000'; // black is never visible: plain cards fill the frame
   const [slots, setSlots] = useState<SlotState[]>(emptySlots);
   const [scale, setScale] = useState<1 | 2>(1);
   // Which clip's sound to use: a media id (so the choice follows the clip when slots are reordered), 'auto', or off.
   const [audioFrom, setAudioFrom] = useState<string | 'auto' | null>('auto');
   const [selected, setSelected] = useState<number | null>(null);
-  // The clip whose trimmer is open (by id, so it stays open when the clip moves), and the time shown mid-drag.
-  const [trimId, setTrimId] = useState<string | null>(null);
+  // The tool open in the panel for one photo or clip (by id, so it stays open when the card moves), and the time
+  // shown mid-drag while trimming.
+  const [tool, setTool] = useState<{ kind: 'trim' | 'effect'; id: string } | null>(null);
+  const trimId = tool?.kind === 'trim' ? tool.id : null;
   const [scrub, setScrub] = useState<number | null>(null);
   const [choosing, setChoosing] = useState(false);
   // A still of the collage, taken when Export opens: the export sheet shows it, and the busy
@@ -237,10 +244,10 @@ export default function App() {
   // zooming a picture doesn't redraw them.
   const filmIds = active.map((s, i) => s.media?.id ?? `empty${i}`).join();
   const film = useMemo(() => {
-    if (filmLook === 'off') return null;
+    if (!filmOn) return null;
     const cards = computeSlots(format, layout);
-    return filmIds.split(',').map((id, i) => filmFrame(filmLook, cards[i], filmSeed(id, filmRoll)));
-  }, [filmLook, filmRoll, filmIds, format, layout]);
+    return filmIds.split(',').map((id, i) => filmFrame(style.film.border, cards[i], filmSeed(id, style.film.roll)));
+  }, [filmOn, style.film, filmIds, format, layout]);
   const filled = active.every((s) => s.media);
   const filledCount = active.filter((s) => s.media).length;
 
@@ -394,22 +401,24 @@ export default function App() {
     setSlots((prev) => prev.map((s, k) => (k === i ? { ...s, t } : s)));
   const setTrim = (i: number, trim: Trim | undefined) =>
     setSlots((prev) => prev.map((s, k) => (k === i ? { ...s, trim } : s)));
-  const openTrim = (i: number) => {
+  const setEffect = (i: number, effect: EffectId) =>
+    setSlots((prev) => prev.map((s, k) => (k === i ? { ...s, effect } : s)));
+  const openTool = (kind: 'trim' | 'effect', i: number) => {
     const id = slots[i]?.media?.id;
     if (!id) return;
     setSelected(i);
     setHasSelected(true);
-    setTrimId(id);
+    setTool({ kind, id });
   };
   // Selecting a card hands the panel to it.
   useEffect(() => {
-    if (selected !== null) setFilmOpen(false);
+    if (selected !== null) setStyleOpen(false);
   }, [selected]);
-  // Selecting another clip (or none) closes the trimmer.
+  // Selecting another card (or none) closes the tool.
   const selectedId = selected !== null ? slots[selected]?.media?.id : undefined;
   useEffect(() => {
-    if (trimId && selectedId !== trimId) setTrimId(null);
-  }, [selectedId, trimId]);
+    if (tool && selectedId !== tool.id) setTool(null);
+  }, [selectedId, tool]);
   useEffect(() => setScrub(null), [trimId]);
 
   // A removed clip is kept while its "Removed · Undo" toast shows; its memory is released once the toast goes.
@@ -878,15 +887,15 @@ export default function App() {
           <Icon d={ICON_CHEV_DOWN} size={14} />
         </button>
         <button
-          className={filmLook === 'off' ? 'icon film-btn' : 'icon film-btn lit'}
-          aria-label={`Film frames: ${FILM_LOOKS.find((l) => l.id === filmLook)!.label}`}
-          aria-expanded={filmOpen}
+          className={styleOpen || style.id !== 'default' ? 'icon lit' : 'icon'}
+          aria-label={`Stack style: ${STYLES.find((o) => o.id === style.id)!.label}`}
+          aria-expanded={styleOpen}
           onClick={() => {
             setSelected(null);
-            setFilmOpen(!filmOpen);
+            setStyleOpen(!styleOpen);
           }}
         >
-          <Icon d={ICON_FILM} size={20} />
+          <Icon d={ICON_STYLE} size={20} />
         </button>
         <button
           className="primary"
@@ -926,7 +935,9 @@ export default function App() {
         onMove={moveSlot}
         onRemove={removeSlot}
         onReplace={(i) => openPicker(i)}
-        onTrim={openTrim}
+        onTrim={(i) => openTool('trim', i)}
+        onEffect={(i) => openTool('effect', i)}
+        effectId={tool?.kind === 'effect' ? tool.id : null}
         trimmingId={trimId}
         scrub={scrub}
       />
@@ -940,8 +951,38 @@ export default function App() {
               trim={sel.trim}
               onChange={(t) => setTrim(selected, t)}
               onScrub={setScrub}
-              onDone={() => setTrimId(null)}
+              onDone={() => setTool(null)}
             />
+          </div>
+        ) : sel?.media && selected !== null && tool?.kind === 'effect' && sel.media.id === tool.id ? (
+          <div className="tools" key="effect">
+            <div className="slot-a">
+              <div className="seg fill" role="group" aria-label={`Effect on this ${sel.media.kind === 'video' ? 'video' : 'photo'}`}>
+                <span className="seg-label" aria-hidden="true">
+                  Effect
+                </span>
+                {EFFECTS.map((o) => {
+                  const on = (sel.effect ?? 'none') === o.id;
+                  return (
+                    <button
+                      key={o.id}
+                      className={on ? 'on' : ''}
+                      aria-pressed={on}
+                      disabled={o.soon}
+                      onClick={() => setEffect(selected, o.id)}
+                    >
+                      {o.label}
+                      {o.soon && <span className="soon">soon</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="slot-b">
+              <button className="primary done" onClick={() => setTool(null)}>
+                Done
+              </button>
+            </div>
           </div>
         ) : sel && selected !== null ? (
           <div className="tools" key="edit">
@@ -1002,35 +1043,52 @@ export default function App() {
               Drag to reposition, pinch to zoom. Arrow keys and plus or minus work too.
             </p>
           </div>
-        ) : filmOpen ? (
-          <div className="tools" key="film">
+        ) : styleOpen ? (
+          <div className="tools" key="style">
             <div className="slot-a">
-              <div className="seg film-seg" role="group" aria-label="Film frames">
+              <div className="seg fill" role="group" aria-label="Stack style">
                 <span className="seg-label" aria-hidden="true">
-                  Film
+                  Style
                 </span>
-                {FILM_LOOKS.map((l) => (
+                {STYLES.map((o) => (
                   <button
-                    key={l.id}
-                    className={filmLook === l.id ? 'on' : ''}
-                    aria-pressed={filmLook === l.id}
-                    onClick={() => setFilmLook(l.id)}
+                    key={o.id}
+                    className={style.id === o.id ? 'on' : ''}
+                    aria-pressed={style.id === o.id}
+                    onClick={() => setStyle((v) => ({ ...v, id: o.id }))}
                   >
-                    {l.label}
+                    {o.label}
                   </button>
                 ))}
               </div>
             </div>
+            {/* The chosen style's own options, then Done. */}
             <div className="slot-b">
-              <button
-                className="fewer shuffle"
-                disabled={filmLook === 'off' || !filledCount}
-                onClick={() => setFilmRoll((n) => (n + 1) | 0)}
-              >
-                <Icon d={ICON_SHUFFLE} size={16} />
-                Shuffle
-              </button>
-              <button className="primary done" onClick={() => setFilmOpen(false)}>
+              {style.id === 'film' && (
+                <>
+                  <div className="seg fill" role="group" aria-label="Film border">
+                    {FILM_BORDERS.map((o) => (
+                      <button
+                        key={o.id}
+                        className={style.film.border === o.id ? 'on' : ''}
+                        aria-pressed={style.film.border === o.id}
+                        onClick={() => setFilm({ border: o.id })}
+                      >
+                        {o.label}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    className="icon-btn"
+                    aria-label="Shuffle film borders"
+                    disabled={!filledCount}
+                    onClick={() => setFilm({ roll: (style.film.roll + 1) | 0 })}
+                  >
+                    <Icon d={ICON_SHUFFLE} />
+                  </button>
+                </>
+              )}
+              <button className="primary done" onClick={() => setStyleOpen(false)}>
                 Done
               </button>
             </div>
@@ -1558,6 +1616,9 @@ interface StageProps {
   onRemove: (i: number) => void;
   onReplace: (i: number) => void;
   onTrim: (i: number) => void;
+  onEffect: (i: number) => void;
+  /** The photo or clip whose effects are open. */
+  effectId: string | null;
   /** The clip whose trimmer is open, and the time (seconds into it) to hold while a trim handle is dragged. */
   trimmingId: string | null;
   scrub: number | null;
@@ -1621,6 +1682,8 @@ function Stage(p: StageProps) {
               onRemove={() => p.onRemove(i)}
               onReplace={() => p.onReplace(i)}
               onTrim={slot.media?.kind === 'video' ? () => p.onTrim(i) : undefined}
+              onEffect={() => p.onEffect(i)}
+              choosingEffect={!!slot.media && slot.media.id === p.effectId}
               trimming={!!slot.media && slot.media.id === p.trimmingId}
               scrub={slot.media && slot.media.id === p.trimmingId ? p.scrub : null}
             />
@@ -1654,6 +1717,8 @@ interface SlotViewProps {
   onReplace: () => void;
   /** Video slots only: open the trimmer. */
   onTrim?: () => void;
+  onEffect: () => void;
+  choosingEffect: boolean;
   trimming: boolean;
   scrub: number | null;
 }
@@ -1685,7 +1750,9 @@ const ICON_CHEV_DOWN = 'M6 9l6 6 6-6';
 const ICON_ZOOM_IN = 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4M8 11h6M11 8v6';
 const ICON_ZOOM_OUT = 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4M8 11h6';
 const ICON_RESET = 'M3 12a9 9 0 109-9 9.75 9.75 0 00-6.74 2.74L3 8M3 3v5h5';
-const ICON_FILM = 'M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2zM7.5 3v18M16.5 3v18M3 8h4.5M3 12h18M3 16h4.5M16.5 8H21M16.5 16H21';
+// A mount around a picture (the stack's style), and a sparkle (one photo's effect).
+const ICON_STYLE = 'M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2zM8 8h8v8H8z';
+const ICON_EFFECT = 'M10 4l1.8 5.2L17 11l-5.2 1.8L10 18l-1.8-5.2L3 11l5.2-1.8zM18.5 15.5v5M16 18h5';
 const ICON_SHUFFLE = 'M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5';
 const ICON_REPLACE = 'M16 3l4 4-4 4M20 7H8a4 4 0 00-4 4M8 21l-4-4 4-4M4 17h12a4 4 0 004-4';
 const ICON_SCISSORS = 'M6 9a3 3 0 100-6 3 3 0 000 6zM6 21a3 3 0 100-6 3 3 0 000 6zM20 4L8.12 15.88M14.47 14.48L20 20M8.12 8.12L12 12';
@@ -1701,7 +1768,7 @@ function slotLabel(index: number, count: number, slot: SlotState, selected: bool
 
 function SlotView(props: SlotViewProps) {
   const { index, count, rect, film, s, radius, slot, selected, onTap, onTransform, onNudge, onDeselect, onGestureStart } = props;
-  const { onUp, onDown, onRemove, onReplace, onTrim, trimming, scrub, playing, released, sound, onPlayBlocked } = props;
+  const { onUp, onDown, onRemove, onReplace, onTrim, onEffect, choosingEffect, trimming, scrub, playing, released, sound, onPlayBlocked } = props;
   const onPlayBlockedRef = useRef(onPlayBlocked);
   onPlayBlockedRef.current = onPlayBlocked;
   const m = slot.media;
@@ -2016,6 +2083,14 @@ function SlotView(props: SlotViewProps) {
               <Icon d={ICON_SCISSORS} />
             </button>
           )}
+          <button
+            aria-label={`Effect for slot ${index + 1}`}
+            aria-pressed={choosingEffect}
+            className={choosingEffect ? 'on' : undefined}
+            onClick={onEffect}
+          >
+            <Icon d={ICON_EFFECT} />
+          </button>
           <button aria-label={`Replace slot ${index + 1}`} onClick={onReplace}>
             <Icon d={ICON_REPLACE} />
           </button>

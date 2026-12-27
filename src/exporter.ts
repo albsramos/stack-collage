@@ -21,6 +21,7 @@ import {
 } from 'mediabunny';
 import { IDENTITY, clamp, computeSlots, mediaRect, type Format, type LayoutOpts, type Rect, type Transform } from './layout';
 import { filmOverlay, type FilmFrame } from './film';
+import type { EffectId } from './looks';
 import type { Media } from './media';
 import { trimmedMedia, type Trim } from './trim';
 import { note } from './diag';
@@ -30,6 +31,8 @@ export interface SlotState {
   t: Transform;
   /** Video only: the part of the clip that's kept. Cleared when the clip is replaced. */
   trim?: Trim;
+  /** This photo's or clip's own effect, whatever the stack's style. Cleared when it's replaced. */
+  effect?: EffectId;
 }
 
 export interface ExportOpts {
