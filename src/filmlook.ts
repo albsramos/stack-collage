@@ -19,6 +19,7 @@ const FRAG = `#version 300 es
 precision highp float;
 precision highp int;
 uniform sampler2D src;
+uniform sampler2D glare; // bright light, blurred: see BLUR
 uniform vec2 size;     // output px
 uniform vec2 origin;   // where the output starts on the canvas (GL counts from the bottom)
 uniform float unit;    // output px per base px (the canvas is 1080 base px wide)
@@ -82,19 +83,6 @@ vec3 resolved(vec2 uv) {
   return mix(mix(here, soft, 0.45), here * exp2(0.10 * clamp(edge, -0.35, 0.35)), focus);
 }
 
-// Samples round a point, radius in base px. rgb: light bright enough to bounce. a: brightness.
-vec4 around(vec2 uv, float radius) {
-  float lod = max(0.0, log2(radius * unit * texel * 0.6));
-  vec2 r = radius * unit / size;
-  vec4 sum = vec4(0.0);
-  for (int i = 0; i < 12; i++) {
-    float a = float(i) * 2.399963; // golden angle: no visible pattern
-    vec3 c = light(uv + r * sqrt((float(i) + 0.5) / 12.0) * vec2(cos(a), sin(a)), lod);
-    sum += vec4(c * smoothstep(0.30, 0.90, max(c.r, max(c.g, c.b))), dot(c, LUMA));
-  }
-  return sum / 12.0;
-}
-
 // Light to print brightness: a soft toe, a straight middle and a long shoulder. White lands at 1.
 vec3 curve(vec3 lin, vec3 slope) {
   vec3 at = slope * log2(max(lin, 1e-5) / 0.18) - 0.30;
@@ -115,15 +103,18 @@ void main() {
   // 2. Halation. A lamp in a dark room flares; a sunlit wall, in a scene that's bright all over, barely does.
   float scene = dot(light(vec2(0.5), 20.0), LUMA);
   float dark = 1.0 - smoothstep(0.03, 0.22, scene);
-  vec4 near = around(uv, 13.0);
-  vec4 wide = around(uv, 58.0);
-  float spill = max(dot(near.rgb, vec3(0.5, 0.4, 0.1)) - y * 0.8, 0.0);
-  float bloom = max(dot(wide.rgb, vec3(0.4, 0.4, 0.2)) - y * 0.8, 0.0);
+  vec3 g = texture(glare, uv).rgb;
+  g *= g;
+  // It shows on what's dark, in red above all. Strongest at the edge and orange there, as some reaches the green layer
+  // too, then thinning out to deep red.
+  float own = max(y, lin.r);
+  vec2 spill = g.rg / (1.0 + 60.0 * own * own);
+  vec3 glow = mix(0.22, 1.0, dark) * (vec3(0.95, 0.035 + 0.30 * spill.x, 0.003) * spill.x + vec3(0.30, 0.040, 0.005) * spill.y);
   // Phones hold back bright light: give a light source its heat back before the film rolls it off.
   lin *= 1.0 + 0.55 * dark * smoothstep(0.35, 0.95, max(lin.r, max(lin.g, lin.b)));
-  lin += mix(0.32, 1.0, dark) * (vec3(0.62, 0.060, 0.004) * spill + vec3(0.21, 0.060, 0.014) * bloom);
+  lin += glow;
   // They also even out light and shade: push broad areas apart again.
-  lin *= clamp(pow((wide.a + 0.01) / 0.20, 0.14), 0.92, 1.14);
+  lin *= clamp(pow((g.b + 0.01) / 0.20, 0.14), 0.92, 1.14);
 
   // 3. Exposure, a touch warm, and the dye layers' overlap
   vec2 v = (uv - 0.5) * vec2(1.0, size.y / size.x);
@@ -163,6 +154,44 @@ void main() {
   color = vec4(clamp(mix(plain, c, amount), 0.0, 1.0), 1.0);
 }`;
 
+/** The glow is soft, so it's worked out small: one pixel for this many base px. */
+const GLARE_PX = 3;
+
+// Two steps on a small copy of the picture. First (dir = 0) keep only the light bright enough to pass through the film,
+// in r and g, and the picture's brightness in b. Then blur that, across and down: r tightly, g and b widely.
+// Values are stored as square roots, so 8 bits are enough for the faint end.
+const BLUR = `#version 300 es
+precision highp float;
+uniform sampler2D src;
+uniform vec2 size;
+uniform vec2 dir;
+out vec4 color;
+vec3 toLinear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
+void main() {
+  vec2 uv = gl_FragCoord.xy / size;
+  vec3 sum = vec3(0.0);
+  if (dir == vec2(0.0)) {
+    for (int i = 0; i < 9; i++) {
+      vec3 c = toLinear(textureLod(src, uv + (vec2(i % 3, i / 3) - 1.0) / 3.0 / size, 0.0).rgb);
+      float top = max(c.r, max(c.g, c.b));
+      // A camera clips a light source at white. It was brighter than that, so it counts for more.
+      float e = dot(c, vec3(0.5, 0.4, 0.1)) * smoothstep(0.35, 0.90, top) * (1.0 + 1.5 * smoothstep(0.80, 1.0, top));
+      sum += vec3(e, e, dot(c, vec3(0.2126, 0.7152, 0.0722)));
+    }
+    color = vec4(sqrt(sum / 9.0 / vec3(2.5, 2.5, 1.0)), 1.0);
+    return;
+  }
+  vec3 weight = vec3(0.0);
+  for (int i = -20; i <= 20; i++) {
+    float d = float(i * i);
+    vec3 w = exp(-d / vec3(3.4, 100.0, 100.0));
+    vec3 c = textureLod(src, uv + float(i) * dir / size, 0.0).rgb;
+    sum += c * c * w;
+    weight += w;
+  }
+  color = vec4(sqrt(sum / weight), 1.0);
+}`;
+
 export interface LookOpts {
   /** Output size, px. */
   w: number;
@@ -186,18 +215,23 @@ export interface FilmLab {
   dispose(): void;
 }
 
+type At = (name: string) => WebGLUniformLocation | null;
+
 interface Gpu {
   canvas: HTMLCanvasElement;
   gl: WebGL2RenderingContext;
-  at: (name: string) => WebGLUniformLocation | null;
+  film: { prog: WebGLProgram; at: At };
+  blur: { prog: WebGLProgram; at: At };
+  picture: WebGLTexture;
+  /** Two small textures to blur back and forth between, and their size. */
+  glare: { tex: WebGLTexture; fbo: WebGLFramebuffer }[];
+  glareW: number;
+  glareH: number;
 }
 
-function openGpu(): Gpu | null {
-  const canvas = document.createElement('canvas');
-  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, preserveDrawingBuffer: true });
-  if (!gl) return null;
+function link(gl: WebGL2RenderingContext, frag: string) {
   const prog = gl.createProgram();
-  for (const [type, code] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]] as const) {
+  for (const [type, code] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, frag]] as const) {
     const s = gl.createShader(type)!;
     gl.shaderSource(s, code);
     gl.compileShader(s);
@@ -206,13 +240,55 @@ function openGpu(): Gpu | null {
   }
   gl.linkProgram(prog);
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
-  gl.useProgram(prog);
-  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  return { prog, at: (name: string) => gl.getUniformLocation(prog, name) };
+}
+
+function texture(gl: WebGL2RenderingContext, min: number) {
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, min);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  return { canvas, gl, at: (name) => gl.getUniformLocation(prog, name) };
+  return tex;
+}
+
+function openGpu(): Gpu | null {
+  const canvas = document.createElement('canvas');
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, preserveDrawingBuffer: true });
+  if (!gl) return null;
+  const film = link(gl, FRAG);
+  const blur = link(gl, BLUR);
+  if (!film || !blur) return null;
+  const glare = [0, 1].map(() => ({ tex: texture(gl, gl.LINEAR), fbo: gl.createFramebuffer() }));
+  return { canvas, gl, film, blur, picture: texture(gl, gl.LINEAR_MIPMAP_LINEAR), glare, glareW: 0, glareH: 0 };
+}
+
+/** Blur the picture's bright light. Leaves the result in glare[0]. */
+function blurLight(gpu: Gpu, o: LookOpts) {
+  const { gl, blur, glare } = gpu;
+  const w = Math.max(1, Math.round(o.w / o.unit / GLARE_PX));
+  const h = Math.max(1, Math.round(o.h / o.unit / GLARE_PX));
+  if (w !== gpu.glareW || h !== gpu.glareH) {
+    for (const g of glare) {
+      gl.bindTexture(gl.TEXTURE_2D, g.tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, g.fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, g.tex, 0);
+    }
+    gpu.glareW = w;
+    gpu.glareH = h;
+  }
+  gl.useProgram(blur.prog);
+  gl.uniform2f(blur.at('size'), w, h);
+  gl.viewport(0, 0, w, h);
+  for (const [from, to, dx, dy] of [[gpu.picture, 0, 0, 0], [glare[0].tex, 1, 1, 0], [glare[1].tex, 0, 0, 1]] as const) {
+    gl.bindTexture(gl.TEXTURE_2D, from);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, glare[to].fbo);
+    gl.uniform2f(blur.at('dir'), dx, dy);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 }
 
 /** -1…1 from a seed. */
@@ -228,13 +304,22 @@ export function openFilmLab(): FilmLab {
       // Phones take the GPU away from pages in the background: start again with a new one.
       if (!gpu || gpu.gl.isContextLost()) gpu = openGpu();
       if (!gpu) return null;
-      const { canvas, gl, at } = gpu;
+      const { canvas, gl, film, glare, picture } = gpu;
+      const { at } = film;
       // Only ever grows: resizing for every card on every frame would be slow.
       if (canvas.width < o.w) canvas.width = o.w;
       if (canvas.height < o.h) canvas.height = o.h;
-      gl.viewport(0, canvas.height - o.h, o.w, o.h);
+      gl.bindTexture(gl.TEXTURE_2D, picture);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
       gl.generateMipmap(gl.TEXTURE_2D);
+      blurLight(gpu, o);
+      gl.useProgram(film.prog);
+      gl.viewport(0, canvas.height - o.h, o.w, o.h);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, glare[0].tex);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, picture);
+      gl.uniform1i(at('glare'), 1);
       gl.uniform2f(at('size'), o.w, o.h);
       gl.uniform2f(at('origin'), 0, canvas.height - o.h);
       gl.uniform1f(at('unit'), o.unit);
@@ -243,6 +328,10 @@ export function openFilmLab(): FilmLab {
       gl.uniform3f(at('roll'), spread(o.seed, 1) * 0.07, spread(o.seed, 2) * 0.014, spread(o.seed, 3) * 0.008);
       gl.uniform1ui(at('seed'), (Math.imul(o.seed, 31) + o.frame * 101) >>> 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      // Let go of it: the next blur draws into this texture.
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.activeTexture(gl.TEXTURE0);
       return gl.isContextLost() ? null : canvas;
     },
     dispose() {
