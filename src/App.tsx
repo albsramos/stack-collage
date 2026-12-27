@@ -1723,8 +1723,8 @@ interface SlotViewProps {
   scrub: number | null;
 }
 
-const Icon = ({ d, size = 18 }: { d: string; size?: number }) => (
-  <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+const Icon = ({ d, size = 18, solid }: { d: string; size?: number; solid?: boolean }) => (
+  <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" fill={solid ? 'currentColor' : 'none'} stroke={solid ? 'none' : 'currentColor'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <path d={d} />
   </svg>
 );
@@ -1750,9 +1750,9 @@ const ICON_CHEV_DOWN = 'M6 9l6 6 6-6';
 const ICON_ZOOM_IN = 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4M8 11h6M11 8v6';
 const ICON_ZOOM_OUT = 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4M8 11h6';
 const ICON_RESET = 'M3 12a9 9 0 109-9 9.75 9.75 0 00-6.74 2.74L3 8M3 3v5h5';
-// A mount around a picture (the stack's style), and a sparkle (one photo's effect).
+// A mount around a picture (the stack's style), and sparkles (one photo's effect; drawn solid).
 const ICON_STYLE = 'M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2zM8 8h8v8H8z';
-const ICON_EFFECT = 'M10 4l1.8 5.2L17 11l-5.2 1.8L10 18l-1.8-5.2L3 11l5.2-1.8zM18.5 15.5v5M16 18h5';
+const ICON_EFFECT = 'M10 3Q11.4 10.6 19 12Q11.4 13.4 10 21Q8.6 13.4 1 12Q8.6 10.6 10 3zM19 2Q19.6 5.4 23 6Q19.6 6.6 19 10Q18.4 6.6 15 6Q18.4 5.4 19 2z';
 const ICON_SHUFFLE = 'M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5';
 const ICON_REPLACE = 'M16 3l4 4-4 4M20 7H8a4 4 0 00-4 4M8 21l-4-4 4-4M4 17h12a4 4 0 004-4';
 const ICON_SCISSORS = 'M6 9a3 3 0 100-6 3 3 0 000 6zM6 21a3 3 0 100-6 3 3 0 000 6zM20 4L8.12 15.88M14.47 14.48L20 20M8.12 8.12L12 12';
@@ -2089,7 +2089,7 @@ function SlotView(props: SlotViewProps) {
             className={choosingEffect ? 'on' : undefined}
             onClick={onEffect}
           >
-            <Icon d={ICON_EFFECT} />
+            <Icon d={ICON_EFFECT} solid />
           </button>
           <button aria-label={`Replace slot ${index + 1}`} onClick={onReplace}>
             <Icon d={ICON_REPLACE} />

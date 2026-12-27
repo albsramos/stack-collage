@@ -253,7 +253,7 @@ function stripFrame(card: Rect, seed: number): FilmFrame {
 /** The negative scanned with its rebate: black to the card's edge, uneven, the camera's gate rounding the picture. */
 function blackFrame(card: Rect, seed: number): FilmFrame {
   const r = rngFrom(seed);
-  const band = [between(r, 15, 27), between(r, 15, 30), between(r, 15, 27), between(r, 15, 30)];
+  const band = [between(r, 9, 15), between(r, 9, 17), between(r, 9, 15), between(r, 9, 17)];
   const hole = inset(card, band);
   const rest = Math.floor(r() * 2 ** 32);
   return {
@@ -288,7 +288,7 @@ function blackFrame(card: Rect, seed: number): FilmFrame {
         ctx.stroke();
       }
 
-      const gate = roughRect(r, hole, { radius: [4, 13], skew: 2.6, drift: 0.8, rough: 0.16 });
+      const gate = roughRect(r, hole, { radius: [4, 13], skew: 1.8, drift: 0.7, rough: 0.16 });
       // The picture's light spills a little into the black.
       ctx.lineJoin = 'round';
       ctx.strokeStyle = `rgba(${Math.round(between(r, 60, 120))}, 60, 70, 0.28)`;
