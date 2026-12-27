@@ -190,7 +190,7 @@ function stripFrame(card: Rect, seed: number): FilmFrame {
   const dx = between(r, -1.5, 1.5);
   const dy = between(r, -1, 1);
   const mask = inset(card, [7.5 + dy, 6.5 - dx, 7.5 - dy, 6.5 + dx]);
-  const band = [between(r, 6, 9.5), between(r, 7, 12), between(r, 6, 9.5), between(r, 7, 12)];
+  const band = [between(r, 5, 6.5), between(r, 5, 6.5), between(r, 5, 6.5), between(r, 5, 6.5)];
   const hole = inset(mask, band);
   const rest = Math.floor(r() * 2 ** 32);
   return {
@@ -249,7 +249,7 @@ function stripFrame(card: Rect, seed: number): FilmFrame {
         const n = r() < 0.45 ? 2 : 1;
         return Array.from({ length: n }, (_, i) => {
           const from = mask.h * between(r, 0.12 + i * 0.45, 0.4 + i * 0.4);
-          return { side, from, to: from + mask.h * between(r, 0.12, 0.3), by: between(r, 1.4, 2.8) * (r() < 0.65 ? 1 : -1) };
+          return { side, from, to: from + mask.h * between(r, 0.12, 0.3), by: between(r, 1, 1.8) * (r() < 0.65 ? 1 : -0.6) };
         });
       }).flat();
       const push = (side: Side, at: number) =>
@@ -258,7 +258,7 @@ function stripFrame(card: Rect, seed: number): FilmFrame {
           const edge = Math.min(at - t.from, t.to - at) / 5;
           return sum + t.by * smooth(Math.max(0, Math.min(1, edge)));
         }, 0);
-      const black = roughRect(r, mask, { radius: [9, 17], skew: 0.9, drift: 0.8, rough: 0.16, push });
+      const black = roughRect(r, mask, { radius: [8, 14], skew: 0.5, drift: 0.5, rough: 0.16, push });
       // A thin warm glow where the light creeps round the mask.
       ctx.lineJoin = 'round';
       ctx.strokeStyle = `rgba(${Math.round(between(r, 120, 200))}, 60, 50, 0.22)`;
@@ -271,7 +271,7 @@ function stripFrame(card: Rect, seed: number): FilmFrame {
       ctx.fill(black);
       ctx.restore();
 
-      cutHole(ctx, roughRect(r, hole, { radius: [1, 4], skew: 1.4, drift: 0.4, rough: 0.1 }), 0.9);
+      cutHole(ctx, roughRect(r, hole, { radius: [1, 4], skew: 0.6, drift: 0.4, rough: 0.1 }), 0.9);
     },
   };
 }
