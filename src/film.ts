@@ -138,8 +138,11 @@ function cutHole(ctx: CanvasRenderingContext2D, hole: Path2D, soft: number) {
   ctx.restore();
 }
 
-/** How far the picture reaches under the frame on every side: more than any edge can wander. */
-const TUCK = 8;
+/**
+ * How far the picture reaches under the frame on every side: more than any edge can wander (about 4), but well short
+ * of the frame's outer edge, so it can't show there.
+ */
+const TUCK = 5;
 
 const inset = (b: Rect, [t, r, bt, l]: number[]): Rect => ({ x: b.x + l, y: b.y + t, w: b.w - l - r, h: b.h - t - bt });
 /** Whole base px, so the opening lands on whole output pixels at 1× and 2×. */

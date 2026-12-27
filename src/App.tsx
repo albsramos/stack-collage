@@ -2047,7 +2047,17 @@ function SlotView(props: SlotViewProps) {
 
   const d = m ? mediaRect(pic, m.w, m.h, slot.t) : null;
   const mediaStyle: React.CSSProperties | undefined = d
-    ? { left: (d.x - rect.x) * s, top: (d.y - rect.y) * s, width: d.w * s, height: d.h * s }
+    ? {
+        left: (d.x - rect.x) * s,
+        top: (d.y - rect.y) * s,
+        width: d.w * s,
+        height: d.h * s,
+        // Under a film frame, stop at its opening. Left to run to the card's edge, the picture shows as a hairline
+        // wherever the card and the frame round to different screen pixels.
+        clipPath: film
+          ? `inset(${[pic.y - d.y, d.x + d.w - pic.x - pic.w, d.y + d.h - pic.y - pic.h, pic.x - d.x].map((v) => `${Math.max(0, v) * s}px`).join(' ')})`
+          : undefined,
+      }
     : undefined;
 
   return (
