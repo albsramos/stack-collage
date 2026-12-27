@@ -4,7 +4,7 @@
 
 import type { LayoutOpts, Rect } from './layout';
 
-/** strip: the pale film strip shows around the black, with slivers of sprocket holes. black: just the black border. */
+/** strip: the pale film strip shows around the black, with slivers of sprocket holes. black: just the black line, on white. */
 export type FilmBorder = 'strip' | 'black';
 
 export const FILM_BORDERS: { id: FilmBorder; label: string }[] = [
@@ -14,8 +14,8 @@ export const FILM_BORDERS: { id: FilmBorder; label: string }[] = [
 
 /** What the frames lie on: it shows between the cards and around them. */
 export const PAPER = '#fdfdfc';
-/** Paper between and around the cards, base px. The strip brings its own film base, so it needs next to none. */
-const PAPER_GAP: Record<FilmBorder, number> = { black: 11, strip: 3 };
+/** Paper between and around the cards, base px. Both borders leave a little pale room of their own around the black. */
+const PAPER_GAP: Record<FilmBorder, number> = { black: 5, strip: 3 };
 
 export const filmLayout = (o: LayoutOpts, border: FilmBorder): LayoutOpts => ({
   ...o,
@@ -259,16 +259,7 @@ function stripFrame(card: Rect, seed: number): FilmFrame {
           return sum + t.by * smooth(Math.max(0, Math.min(1, edge)));
         }, 0);
       const black = roughRect(r, mask, { radius: [8, 14], skew: 0.5, drift: 0.5, rough: 0.16, push });
-      // A thin warm glow where the light creeps round the mask.
-      ctx.lineJoin = 'round';
-      ctx.strokeStyle = `rgba(${Math.round(between(r, 120, 200))}, 60, 50, 0.22)`;
-      ctx.lineWidth = 4;
-      ctx.stroke(black);
-      ctx.strokeStyle = 'rgba(40, 14, 12, 0.5)';
-      ctx.lineWidth = 1.6;
-      ctx.stroke(black);
-      ctx.fillStyle = '#060507';
-      ctx.fill(black);
+      paintMask(ctx, r, black);
       ctx.restore();
 
       cutHole(ctx, roughRect(r, hole, { radius: [1, 4], skew: 0.6, drift: 0.4, rough: 0.1 }), 0.9);
@@ -276,11 +267,43 @@ function stripFrame(card: Rect, seed: number): FilmFrame {
   };
 }
 
-/** The negative scanned with its rebate: black to the card's edge, uneven, the camera's gate rounding the picture. */
+/** The black itself, with a thin warm glow where the light creeps round it. */
+function paintMask(ctx: CanvasRenderingContext2D, r: Rng, black: Path2D) {
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = `rgba(${Math.round(between(r, 120, 200))}, 60, 50, 0.22)`;
+  ctx.lineWidth = 4;
+  ctx.stroke(black);
+  ctx.strokeStyle = 'rgba(40, 14, 12, 0.5)';
+  ctx.lineWidth = 1.6;
+  ctx.stroke(black);
+  ctx.fillStyle = '#060507';
+  ctx.fill(black);
+}
+
+/** Soft, irregular bumps along all four sides, for roughRect's `push`: mostly outwards, now and then a dip. */
+function bumps(r: Rng, b: Rect) {
+  const sides = [b.w, b.h, b.w, b.h].map((len) => {
+    const n = Math.max(1, Math.round(len / between(r, 260, 420)));
+    // One to each stretch of the side, so they never pile up.
+    return Array.from({ length: n }, (_, i) => {
+      const size = Math.min(between(r, 60, 220), (len / n) * 0.8);
+      const from = (len / n) * i + between(r, 0, len / n - size);
+      const by = r() < 0.72 ? between(r, 1.2, 2.4) : -between(r, 0.6, 1.1);
+      return { from, to: from + size, by, ramp: between(r, 8, 24) };
+    });
+  });
+  return (side: Side, at: number) =>
+    sides[side].reduce((sum, t) => {
+      const edge = Math.min(at - t.from, t.to - at) / t.ramp;
+      return sum + t.by * smooth(Math.max(0, Math.min(1, edge)));
+    }, 0);
+}
+
+/** Just the black: a thin rounded line on white paper, swelling and dipping a little on every side. */
 function blackFrame(card: Rect, seed: number): FilmFrame {
   const r = rngFrom(seed);
-  const band = [between(r, 7, 10.5), between(r, 7, 13), between(r, 7, 10.5), between(r, 7, 13)];
-  const hole = inset(card, band);
+  const mask = inset(card, [3.5, 3.5, 3.5, 3.5]); // room for the bumps
+  const hole = inset(mask, [between(r, 5, 6.5), between(r, 5, 6.5), between(r, 5, 6.5), between(r, 5, 6.5)]);
   const rest = Math.floor(r() * 2 ** 32);
   return {
     opening: openingFor(hole),
@@ -292,37 +315,10 @@ function blackFrame(card: Rect, seed: number): FilmFrame {
       ctx.clip();
       ctx.fillStyle = PAPER;
       ctx.fillRect(card.x, card.y, card.w, card.h);
-      ctx.fillStyle = '#0a090a';
-      ctx.fill(roughRect(r, inset(card, [1.5, 1.5, 1.5, 1.5]), { radius: [1, 4], skew: 0.9, drift: 0.35, rough: 0.12 }));
-
-      // Scuffs and dust on the rebate, barely there.
-      ctx.lineCap = 'round';
-      const n = Math.round(between(r, 5, 12));
-      for (let i = 0; i < n; i++) {
-        const side = Math.floor(r() * 4);
-        const flat = side % 2 === 0;
-        const deep = band[side] * between(r, 0.2, 0.7);
-        const at = r();
-        const x = flat ? card.x + card.w * at : side === 1 ? card.x + card.w - deep : card.x + deep;
-        const y = flat ? (side === 0 ? card.y + deep : card.y + card.h - deep) : card.y + card.h * at;
-        const len = r() < 0.5 ? between(r, 0, 2) : between(r, 12, 70);
-        ctx.strokeStyle = `rgba(255, 246, 236, ${between(r, 0.05, 0.2)})`;
-        ctx.lineWidth = between(r, 0.7, 1.5);
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x + (flat ? len : between(r, -1, 1)), y + (flat ? between(r, -1, 1) : len));
-        ctx.stroke();
-      }
-
-      const gate = roughRect(r, hole, { radius: [4, 12], skew: 1.1, drift: 0.5, rough: 0.16 });
-      // The picture's light spills a little into the black.
-      ctx.lineJoin = 'round';
-      ctx.strokeStyle = `rgba(${Math.round(between(r, 60, 120))}, 60, 70, 0.28)`;
-      ctx.lineWidth = 5;
-      ctx.stroke(gate);
+      paintMask(ctx, r, roughRect(r, mask, { radius: [8, 14], skew: 0.5, drift: 0.5, rough: 0.16, push: bumps(r, mask) }));
       ctx.restore();
 
-      cutHole(ctx, gate, 1.1);
+      cutHole(ctx, roughRect(r, hole, { radius: [1, 4], skew: 0.6, drift: 0.4, rough: 0.1 }), 0.9);
     },
   };
 }
