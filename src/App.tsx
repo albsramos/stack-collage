@@ -165,7 +165,10 @@ export default function App() {
   const setFilm = (f: Partial<StackStyle['film']>) => setStyle((v) => ({ ...v, film: { ...v.film, ...f } }));
   const [styleOpen, setStyleOpen] = useState(false);
   const filmOn = style.id === 'film';
-  const layout = useMemo(() => (filmOn ? filmLayout(plainLayout) : plainLayout), [plainLayout, filmOn]);
+  const layout = useMemo(
+    () => (filmOn ? filmLayout(plainLayout, style.film.border) : plainLayout),
+    [plainLayout, filmOn, style.film.border],
+  );
   const bg = filmOn ? PAPER : '#000000'; // black is never visible: plain cards fill the frame
   const [slots, setSlots] = useState<SlotState[]>(emptySlots);
   const [scale, setScale] = useState<1 | 2>(1);

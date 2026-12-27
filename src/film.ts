@@ -14,10 +14,15 @@ export const FILM_BORDERS: { id: FilmBorder; label: string }[] = [
 
 /** What the frames lie on: it shows between the cards and around them. */
 export const PAPER = '#fdfdfc';
-/** Paper between and around the cards, base px. */
-const PAPER_GAP = 14;
+/** Paper between and around the cards, base px. The strip brings its own film base, so it needs next to none. */
+const PAPER_GAP: Record<FilmBorder, number> = { black: 11, strip: 3 };
 
-export const filmLayout = (o: LayoutOpts): LayoutOpts => ({ ...o, gap: PAPER_GAP, margin: PAPER_GAP, radius: 0 });
+export const filmLayout = (o: LayoutOpts, border: FilmBorder): LayoutOpts => ({
+  ...o,
+  gap: PAPER_GAP[border],
+  margin: PAPER_GAP[border],
+  radius: 0,
+});
 
 export interface FilmFrame {
   /** Where the picture goes (base px). The frame overlaps its edges, so the picture always reaches under them. */
@@ -139,10 +144,10 @@ function cutHole(ctx: CanvasRenderingContext2D, hole: Path2D, soft: number) {
 }
 
 /**
- * How far the picture reaches under the frame on every side: more than any edge can wander (about 4), but well short
+ * How far the picture reaches under the frame on every side: more than any edge can wander (under 3), but well short
  * of the frame's outer edge, so it can't show there.
  */
-const TUCK = 5;
+const TUCK = 3;
 
 const inset = (b: Rect, [t, r, bt, l]: number[]): Rect => ({ x: b.x + l, y: b.y + t, w: b.w - l - r, h: b.h - t - bt });
 /** Whole base px, so the opening lands on whole output pixels at 1× and 2×. */
@@ -182,10 +187,10 @@ function uprightStrip(card: Rect, seed: number): FilmFrame {
 function stripFrame(card: Rect, seed: number): FilmFrame {
   const r = rngFrom(seed);
   // The film never sits dead centre in the holder.
-  const dx = between(r, -2.5, 2.5);
-  const dy = between(r, -2, 2);
-  const mask = inset(card, [15 + dy, 14 - dx, 15 - dy, 14 + dx]);
-  const band = [between(r, 9, 14), between(r, 10, 17), between(r, 9, 14), between(r, 10, 17)];
+  const dx = between(r, -1.5, 1.5);
+  const dy = between(r, -1, 1);
+  const mask = inset(card, [7.5 + dy, 6.5 - dx, 7.5 - dy, 6.5 + dx]);
+  const band = [between(r, 6, 9.5), between(r, 7, 12), between(r, 6, 9.5), between(r, 7, 12)];
   const hole = inset(mask, band);
   const rest = Math.floor(r() * 2 ** 32);
   return {
@@ -211,8 +216,8 @@ function stripFrame(card: Rect, seed: number): FilmFrame {
       const pitch = card.w / between(r, 8.4, 9);
       const width = pitch * 0.42;
       const phase = between(r, 0, pitch);
-      const depth = [between(r, 3, 7.5), between(r, 3, 7.5)];
-      const lean = between(r, -1.5, 1.5); // the strip lies slightly tilted
+      const depth = [between(r, 2.6, 4.6), between(r, 2.6, 4.6)];
+      const lean = between(r, -0.8, 0.8); // the strip lies slightly tilted
       for (const end of [0, 1]) {
         const y = end ? card.y + card.h : card.y;
         for (let x = card.x + phase - pitch; x < card.x + card.w; x += pitch) {
@@ -230,7 +235,7 @@ function stripFrame(card: Rect, seed: number): FilmFrame {
           ctx.save();
           ctx.clip(sliver);
           const bleed = r() < 0.75 ? '222, 200, 90' : '226, 150, 84';
-          for (const [w, a] of [[7, 0.22], [3.5, 0.6]]) {
+          for (const [w, a] of [[5, 0.22], [2.4, 0.6]]) {
             ctx.strokeStyle = `rgba(${bleed}, ${a})`;
             ctx.lineWidth = w;
             ctx.stroke(sliver);
@@ -244,7 +249,7 @@ function stripFrame(card: Rect, seed: number): FilmFrame {
         const n = r() < 0.45 ? 2 : 1;
         return Array.from({ length: n }, (_, i) => {
           const from = mask.h * between(r, 0.12 + i * 0.45, 0.4 + i * 0.4);
-          return { side, from, to: from + mask.h * between(r, 0.12, 0.3), by: between(r, 1.8, 4) * (r() < 0.65 ? 1 : -1) };
+          return { side, from, to: from + mask.h * between(r, 0.12, 0.3), by: between(r, 1.4, 2.8) * (r() < 0.65 ? 1 : -1) };
         });
       }).flat();
       const push = (side: Side, at: number) =>
@@ -253,7 +258,7 @@ function stripFrame(card: Rect, seed: number): FilmFrame {
           const edge = Math.min(at - t.from, t.to - at) / 5;
           return sum + t.by * smooth(Math.max(0, Math.min(1, edge)));
         }, 0);
-      const black = roughRect(r, mask, { radius: [13, 23], skew: 1.2, drift: 0.8, rough: 0.16, push });
+      const black = roughRect(r, mask, { radius: [9, 17], skew: 0.9, drift: 0.8, rough: 0.16, push });
       // A thin warm glow where the light creeps round the mask.
       ctx.lineJoin = 'round';
       ctx.strokeStyle = `rgba(${Math.round(between(r, 120, 200))}, 60, 50, 0.22)`;
@@ -274,7 +279,7 @@ function stripFrame(card: Rect, seed: number): FilmFrame {
 /** The negative scanned with its rebate: black to the card's edge, uneven, the camera's gate rounding the picture. */
 function blackFrame(card: Rect, seed: number): FilmFrame {
   const r = rngFrom(seed);
-  const band = [between(r, 9, 15), between(r, 9, 17), between(r, 9, 15), between(r, 9, 17)];
+  const band = [between(r, 7, 10.5), between(r, 7, 13), between(r, 7, 10.5), between(r, 7, 13)];
   const hole = inset(card, band);
   const rest = Math.floor(r() * 2 ** 32);
   return {
@@ -309,7 +314,7 @@ function blackFrame(card: Rect, seed: number): FilmFrame {
         ctx.stroke();
       }
 
-      const gate = roughRect(r, hole, { radius: [4, 13], skew: 1.8, drift: 0.7, rough: 0.16 });
+      const gate = roughRect(r, hole, { radius: [4, 12], skew: 1.1, drift: 0.5, rough: 0.16 });
       // The picture's light spills a little into the black.
       ctx.lineJoin = 'round';
       ctx.strokeStyle = `rgba(${Math.round(between(r, 60, 120))}, 60, 70, 0.28)`;
@@ -317,7 +322,7 @@ function blackFrame(card: Rect, seed: number): FilmFrame {
       ctx.stroke(gate);
       ctx.restore();
 
-      cutHole(ctx, gate, 1.4);
+      cutHole(ctx, gate, 1.1);
     },
   };
 }
