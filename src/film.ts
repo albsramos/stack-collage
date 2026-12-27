@@ -14,15 +14,16 @@ export const FILM_BORDERS: { id: FilmBorder; label: string }[] = [
 
 /** What the frames lie on: it shows between the cards and around them. */
 export const PAPER = '#fdfdfc';
-/** Paper between and around the cards, base px. Both borders leave a little pale room of their own around the black. */
-const PAPER_GAP: Record<FilmBorder, number> = { black: 5, strip: 3 };
+/**
+ * Paper between the cards and around the stack, base px. Wider around than between, so the stack holds together as
+ * one piece. Both borders leave a little pale room of their own around the black.
+ */
+const PAPER_ROOM: Record<FilmBorder, { gap: number; margin: number }> = {
+  black: { gap: 5, margin: 16 },
+  strip: { gap: 3, margin: 13 },
+};
 
-export const filmLayout = (o: LayoutOpts, border: FilmBorder): LayoutOpts => ({
-  ...o,
-  gap: PAPER_GAP[border],
-  margin: PAPER_GAP[border],
-  radius: 0,
-});
+export const filmLayout = (o: LayoutOpts, border: FilmBorder): LayoutOpts => ({ ...o, ...PAPER_ROOM[border], radius: 0 });
 
 export interface FilmFrame {
   /** Where the picture goes (base px). The frame overlaps its edges, so the picture always reaches under them. */
