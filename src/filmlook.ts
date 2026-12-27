@@ -1,13 +1,13 @@
 // The film look: what colour negative film and its scan do to a picture, in the order it happens. One GPU shader does
 // it for the editor's preview and for the export, so both show the same picture, grain included.
 //
-//   1. Film resolves less than a phone, and what it draws with is grain: clumps that break up edges and detail.
+//   1. What's in focus stays crisp. Grain is what the picture's drawn with, so it roughens edges very slightly.
 //   2. Halation: bright light passes through the film, bounces off the back and exposes the red layer again, so
 //      lamps glow red-orange into the dark around them. Light and shade, evened out by the phone, part again.
 //   3. The dye layers overlap a little: blues lean cyan, greens lean yellow. Grain is uneven exposure in each layer.
 //   4. Each layer has its own S-shaped response to light. They cross: shadows go olive, highlights cream, and white
 //      rolls off gently instead of clipping.
-//   5. Dyes darken as they saturate, where a screen gets brighter.
+//   5. Dyes darken as they saturate, where a screen gets brighter. Golds are the exception: they glow, as on Kodak.
 
 const VERT = `#version 300 es
 void main() {
@@ -65,16 +65,21 @@ vec3 grainAt(vec2 p) {
 
 vec3 light(vec2 uv, float lod) { return toLinear(textureLod(src, uv, lod).rgb); }
 
-// The picture as film resolves it: a small round blur, where a phone sharpens.
+// The picture as a good lens and film draw it. What's in focus stays crisp, its edges a touch stronger as they come
+// out of the developer. What isn't has only noise and a phone's smoothing for detail, so that's left to the grain.
 vec3 resolved(vec2 uv) {
-  vec2 r = 1.0 * unit / size;
+  vec2 r = 1.3 * unit / size;
   float lod = max(0.0, log2(unit * texel));
-  vec3 sum = light(uv, lod) * 2.0;
+  vec3 here = light(uv, max(0.0, log2(texel)));
+  vec3 soft = here;
   for (int i = 0; i < 6; i++) {
     float a = float(i) * 1.047198;
-    sum += light(uv + r * vec2(cos(a), sin(a)), lod);
+    soft += light(uv + r * vec2(cos(a), sin(a)), lod);
   }
-  return sum / 8.0;
+  soft /= 7.0;
+  float edge = log2((dot(here, LUMA) + 0.01) / (dot(soft, LUMA) + 0.01));
+  float focus = smoothstep(0.02, 0.14, abs(edge));
+  return mix(mix(here, soft, 0.45), here * exp2(0.10 * clamp(edge, -0.35, 0.35)), focus);
 }
 
 // Samples round a point, radius in base px. rgb: light bright enough to bounce. a: brightness.
@@ -104,7 +109,7 @@ void main() {
 
   // 1. Grain is what the picture's made of, so it also moves edges: detail breaks up along the clumps.
   vec3 grain = grainAt(px / unit);
-  vec3 lin = resolved(uv + grain.rg * 0.24 * unit / size);
+  vec3 lin = resolved(uv + grain.rg * 0.12 * unit / size);
   float y = dot(lin, LUMA);
 
   // 2. Halation. A lamp in a dark room flares; a sunlit wall, in a scene that's bright all over, barely does.
@@ -118,16 +123,19 @@ void main() {
   lin *= 1.0 + 0.55 * dark * smoothstep(0.35, 0.95, max(lin.r, max(lin.g, lin.b)));
   lin += mix(0.32, 1.0, dark) * (vec3(0.62, 0.060, 0.004) * spill + vec3(0.21, 0.060, 0.014) * bloom);
   // They also even out light and shade: push broad areas apart again.
-  lin *= clamp(pow((wide.a + 0.01) / 0.20, 0.14), 0.84, 1.16);
+  lin *= clamp(pow((wide.a + 0.01) / 0.20, 0.14), 0.92, 1.14);
 
   // 3. Exposure, a touch warm, and the dye layers' overlap
   vec2 v = (uv - 0.5) * vec2(1.0, size.y / size.x);
-  lin *= vec3(1.03, 1.0, 0.92) * exp2(0.13 + roll.x - 0.30 * dot(v, v)) * vec3(1.0 + roll.y, 1.0 + roll.z, 1.0 - roll.y);
+  // The warmth is for everything but blue, which would go green. A dim scene gets a little more light, as a lab would.
+  float sky = smoothstep(0.05, 0.45, (lin.b - lin.r) / (lin.b + lin.r + 0.01));
+  float lift = 0.16 + 0.20 * (1.0 - smoothstep(0.06, 0.24, scene));
+  lin *= mix(vec3(1.05, 1.0, 0.885), vec3(1.08, 0.955, 1.02), sky) * exp2(lift + roll.x - 0.30 * dot(v, v)) * vec3(1.0 + roll.y, 1.0 + roll.z, 1.0 - roll.y);
   lin = max(mat3(0.930, 0.030, 0.004,
                  0.085, 0.915, 0.050,
                 -0.015, 0.055, 0.946) * lin, 0.0);
   // Grain as uneven exposure: the curve below makes it strongest in the midtones and quiet in black and white.
-  lin *= exp2(grain * 0.25);
+  lin *= exp2(grain * 0.20);
 
   // 4. Each layer's S-curve, over stops from mid grey. A little stray light keeps detail in the deepest blacks.
   // Layers alone would turn orange to mustard as red tops out before green; real dyes hold their hue better, so
@@ -140,9 +148,17 @@ void main() {
   vec3 hue = curve(vec3(y), vec3(0.78)) * pow(lin / y, vec3(0.50));
   vec3 c = low + (high - low) * mix(layers, min(hue, 1.12), 0.48);
 
-  // 5. Dense colour
+  // 5. Colour: rich and dense, except the golds. Yellow, orange and sunlit skin come out brighter and richer still.
   float sat = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
-  c *= 1.0 - 0.09 * smoothstep(0.25, 0.9, sat);
+  float most = max(c.r, max(c.g, c.b));
+  float gold = smoothstep(0.12, 0.72, (min(c.r, c.g * 1.3) - c.b) / max(most, 0.01)) * smoothstep(0.08, 0.35, most);
+  c = mix(vec3(dot(c, LUMA)), c, 1.07 + 0.07 * gold);
+  c *= 1.0 - 0.09 * smoothstep(0.25, 0.9, sat) * (1.0 - gold);
+  // Brighter only as far as red has room, and leaning to amber: once red is full, more light would turn it lemon.
+  float top = max(c.r, c.g);
+  c *= mix(1.0, min(1.12, max(0.975 / max(top, 0.01), 0.9)), gold);
+  // Only strong yellows, not skin, sand or fur. In shade they'd go brown instead, so there green gets a little back.
+  c.g *= 1.0 + mix(0.07, -0.055, smoothstep(0.45, 0.80, top)) * gold * smoothstep(0.62, 0.90, sat / max(most, 0.01));
 
   color = vec4(clamp(mix(plain, c, amount), 0.0, 1.0), 1.0);
 }`;
