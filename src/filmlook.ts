@@ -143,7 +143,7 @@ void main() {
   float sat = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
   float most = max(c.r, max(c.g, c.b));
   float gold = smoothstep(0.12, 0.72, (min(c.r, c.g * 1.3) - c.b) / max(most, 0.01)) * smoothstep(0.08, 0.35, most);
-  c = mix(vec3(dot(c, LUMA)), c, 1.07 + 0.07 * gold);
+  c = mix(vec3(dot(c, LUMA)), c, 0.98 + 0.05 * gold);
   c *= 1.0 - 0.09 * smoothstep(0.25, 0.9, sat) * (1.0 - gold);
   // Brighter only as far as red has room, and leaning to amber: once red is full, more light would turn it lemon.
   float top = max(c.r, c.g);
