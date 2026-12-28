@@ -159,15 +159,36 @@ const whole = (b: Rect): Rect => {
 };
 const openingFor = (hole: Rect) => whole(inset(hole, [-TUCK, -TUCK, -TUCK, -TUCK]));
 
-export function filmFrame(border: FilmBorder, card: Rect, seed: number): FilmFrame {
-  if (border !== 'strip') return blackFrame(card, seed);
-  return card.h > card.w ? uprightStrip(card, seed) : stripFrame(card, seed);
+/** Between `a` at the thinnest black and `b` at the heaviest. */
+const mix = (a: number, b: number, weight: number) => a + (b - a) * weight;
+
+/**
+ * How wide the black is on each side. The heavier it is, the more the sides differ. The same seed gives the same
+ * character at any weight, so changing the weight only thickens or thins the frame.
+ */
+const blackBand = (r: Rng, weight: number) =>
+  [0, 1, 2, 3].map(() => mix(5, 10, weight) + r() * mix(1.5, 6, weight));
+
+/** The cut round the picture: it wanders more in a heavier frame. */
+const holeEdge = (weight: number): EdgeOpts => ({
+  radius: [1, 4],
+  skew: mix(0.6, 1.4, weight),
+  drift: mix(0.4, 0.9, weight),
+  rough: 0.1,
+});
+
+const maskRadius = (weight: number): [number, number] => [mix(8, 13, weight), mix(14, 21, weight)];
+
+/** `weight`, 0…1: how heavy the black is. It grows inwards, so the room between cards stays as it is. */
+export function filmFrame(border: FilmBorder, card: Rect, seed: number, weight: number): FilmFrame {
+  if (border !== 'strip') return blackFrame(card, seed, weight);
+  return card.h > card.w ? uprightStrip(card, seed, weight) : stripFrame(card, seed, weight);
 }
 
 /** A vertical shot: the camera was turned, so the strip runs down the card with its sprocket holes at the sides. */
-function uprightStrip(card: Rect, seed: number): FilmFrame {
+function uprightStrip(card: Rect, seed: number, weight: number): FilmFrame {
   // Drawn lying down from its own corner, then turned a quarter clockwise into place.
-  const lying = stripFrame({ x: 0, y: 0, w: card.h, h: card.w }, seed);
+  const lying = stripFrame({ x: 0, y: 0, w: card.h, h: card.w }, seed, weight);
   const o = lying.opening;
   const right = card.x + card.w;
   return {
@@ -185,14 +206,13 @@ function uprightStrip(card: Rect, seed: number): FilmFrame {
  * The negative in a film holder: a rounded black mask on the pale film base. The holder's teeth leave small steps
  * in the left and right edges, and the scan's crop just catches the sprocket holes above and below.
  */
-function stripFrame(card: Rect, seed: number): FilmFrame {
+function stripFrame(card: Rect, seed: number, weight: number): FilmFrame {
   const r = rngFrom(seed);
   // The film never sits dead centre in the holder.
   const dx = between(r, -1.5, 1.5);
   const dy = between(r, -1, 1);
   const mask = inset(card, [7.5 + dy, 6.5 - dx, 7.5 - dy, 6.5 + dx]);
-  const band = [between(r, 5, 6.5), between(r, 5, 6.5), between(r, 5, 6.5), between(r, 5, 6.5)];
-  const hole = inset(mask, band);
+  const hole = inset(mask, blackBand(r, weight));
   const rest = Math.floor(r() * 2 ** 32);
   return {
     opening: openingFor(hole),
@@ -250,7 +270,7 @@ function stripFrame(card: Rect, seed: number): FilmFrame {
         const n = r() < 0.45 ? 2 : 1;
         return Array.from({ length: n }, (_, i) => {
           const from = mask.h * between(r, 0.12 + i * 0.45, 0.4 + i * 0.4);
-          return { side, from, to: from + mask.h * between(r, 0.12, 0.3), by: between(r, 1, 1.8) * (r() < 0.65 ? 1 : -0.6) };
+          return { side, from, to: from + mask.h * between(r, 0.12, 0.3), by: between(r, 1, 1.8) * mix(1, 1.9, weight) * (r() < 0.65 ? 1 : -0.6) };
         });
       }).flat();
       const push = (side: Side, at: number) =>
@@ -259,11 +279,11 @@ function stripFrame(card: Rect, seed: number): FilmFrame {
           const edge = Math.min(at - t.from, t.to - at) / 5;
           return sum + t.by * smooth(Math.max(0, Math.min(1, edge)));
         }, 0);
-      const black = roughRect(r, mask, { radius: [8, 14], skew: 0.5, drift: 0.5, rough: 0.16, push });
+      const black = roughRect(r, mask, { radius: maskRadius(weight), skew: 0.5, drift: 0.5, rough: 0.16, push });
       paintMask(ctx, r, black);
       ctx.restore();
 
-      cutHole(ctx, roughRect(r, hole, { radius: [1, 4], skew: 0.6, drift: 0.4, rough: 0.1 }), 0.9);
+      cutHole(ctx, roughRect(r, hole, holeEdge(weight)), 0.9);
     },
   };
 }
@@ -301,10 +321,10 @@ function bumps(r: Rng, b: Rect) {
 }
 
 /** Just the black: a thin rounded line on white paper, swelling and dipping a little on every side. */
-function blackFrame(card: Rect, seed: number): FilmFrame {
+function blackFrame(card: Rect, seed: number, weight: number): FilmFrame {
   const r = rngFrom(seed);
   const mask = inset(card, [3.5, 3.5, 3.5, 3.5]); // room for the bumps
-  const hole = inset(mask, [between(r, 5, 6.5), between(r, 5, 6.5), between(r, 5, 6.5), between(r, 5, 6.5)]);
+  const hole = inset(mask, blackBand(r, weight));
   const rest = Math.floor(r() * 2 ** 32);
   return {
     opening: openingFor(hole),
@@ -316,10 +336,10 @@ function blackFrame(card: Rect, seed: number): FilmFrame {
       ctx.clip();
       ctx.fillStyle = PAPER;
       ctx.fillRect(card.x, card.y, card.w, card.h);
-      paintMask(ctx, r, roughRect(r, mask, { radius: [8, 14], skew: 0.5, drift: 0.5, rough: 0.16, push: bumps(r, mask) }));
+      paintMask(ctx, r, roughRect(r, mask, { radius: maskRadius(weight), skew: 0.5, drift: 0.5, rough: 0.16, push: bumps(r, mask) }));
       ctx.restore();
 
-      cutHole(ctx, roughRect(r, hole, { radius: [1, 4], skew: 0.6, drift: 0.4, rough: 0.1 }), 0.9);
+      cutHole(ctx, roughRect(r, hole, holeEdge(weight)), 0.9);
     },
   };
 }

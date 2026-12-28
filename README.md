@@ -47,7 +47,7 @@
 **Style** is for the whole stack. Tap the frame icon next to **Export**:
 
 - **Default:** cards edge to edge.
-- **Film:** every card gets the black border of a scanned negative. **Strip** is a rounded black mask on pale film, with slivers of sprocket holes; **Black** is a thin, uneven black line on white. No two match: each is generated for its photo or clip and stays with it when you reorder. The shuffle button draws new ones.
+- **Film:** every card gets the black border of a scanned negative. **Strip** is a rounded black mask on pale film, with slivers of sprocket holes; **Black** is a thin, uneven black line on white. No two match: each is generated for its photo or clip and stays with it when you reorder. The shuffle button draws new ones, and a slider sets how thick the black is.
 
 **Effects** are for one photo or video. Tap it, then ✦ in its action bar. **All** gives every card the same one.
 

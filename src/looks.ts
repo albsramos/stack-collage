@@ -17,6 +17,8 @@ export interface StackStyle {
   id: StyleId;
   film: {
     border: FilmBorder;
+    /** 0…1: how heavy the black is. */
+    weight: number;
     /** Reshuffles every card's frame. */
     roll: number;
   };
@@ -35,3 +37,5 @@ export interface Effect {
 }
 
 export const DEFAULT_AMOUNT = 0.85;
+
+export const DEFAULT_WEIGHT = 0.5;

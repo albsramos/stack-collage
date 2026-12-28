@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   COUNTS,
   FORMATS,
@@ -28,7 +28,7 @@ import type { ExportResult, SlotState } from './exporter';
 import { Orb } from './Orb';
 import { DitherField, EffectView, FilmOverlay, LookPreview, snapshot } from './Previews';
 import { FILM_BORDERS, PAPER, filmFrame, filmLayout, filmSeed, type FilmFrame } from './film';
-import { DEFAULT_AMOUNT, EFFECTS, STYLES, type Effect, type StackStyle } from './looks';
+import { DEFAULT_AMOUNT, DEFAULT_WEIGHT, EFFECTS, STYLES, type Effect, type StackStyle } from './looks';
 
 // The exporter pulls in mediabunny (~200 KB gzipped). It's kept out of the startup bundle but loaded right after
 // startup (see warmExporter), so Export never waits on it. One shared promise; a failure resets it for a retry.
@@ -160,7 +160,7 @@ export default function App() {
   // The whole stack's style (effects are per photo, on its slot). The film roll starts random, so each visit differs.
   const [style, setStyle] = useState<StackStyle>(() => ({
     id: 'default',
-    film: { border: 'strip', roll: Math.floor(Math.random() * 2 ** 31) },
+    film: { border: 'strip', weight: DEFAULT_WEIGHT, roll: Math.floor(Math.random() * 2 ** 31) },
   }));
   const setFilm = (f: Partial<StackStyle['film']>) => setStyle((v) => ({ ...v, film: { ...v.film, ...f } }));
   const [styleOpen, setStyleOpen] = useState(false);
@@ -249,11 +249,13 @@ export default function App() {
   // One frame per card, handed to the preview, the still and the exporter alike. Keyed on the ids, so dragging or
   // zooming a picture doesn't redraw them.
   const filmIds = active.map((s, i) => s.media?.id ?? `empty${i}`).join();
+  const { border, roll } = style.film;
+  const weight = useDeferredValue(style.film.weight); // the slider moves freely; the frames catch up
   const film = useMemo(() => {
     if (!filmOn) return null;
     const cards = computeSlots(format, layout);
-    return filmIds.split(',').map((id, i) => filmFrame(style.film.border, cards[i], filmSeed(id, style.film.roll)));
-  }, [filmOn, style.film, filmIds, format, layout]);
+    return filmIds.split(',').map((id, i) => filmFrame(border, cards[i], filmSeed(id, roll), weight));
+  }, [filmOn, border, roll, weight, filmIds, format, layout]);
   const filled = active.every((s) => s.media);
   const filledCount = active.filter((s) => s.media).length;
 
@@ -1082,9 +1084,11 @@ export default function App() {
           <div className="tools" key="style">
             <div className="slot-a">
               <div className="seg fill" role="group" aria-label="Stack style">
-                <span className="seg-label" aria-hidden="true">
-                  Style
-                </span>
+                {!filmOn && (
+                  <span className="seg-label" aria-hidden="true">
+                    Style
+                  </span>
+                )}
                 {STYLES.map((o) => (
                   <button
                     key={o.id}
@@ -1096,10 +1100,8 @@ export default function App() {
                   </button>
                 ))}
               </div>
-            </div>
-            {/* The chosen style's own options, then Done. */}
-            <div className="slot-b">
-              {style.id === 'film' && (
+              {/* The chosen style's own options. */}
+              {filmOn && (
                 <>
                   <div className="seg fill" role="group" aria-label="Film border">
                     {FILM_BORDERS.map((o) => (
@@ -1121,6 +1123,25 @@ export default function App() {
                   >
                     <Icon d={ICON_SHUFFLE} />
                   </button>
+                </>
+              )}
+            </div>
+            <div className="slot-b">
+              {filmOn && (
+                <>
+                  <input
+                    type="range"
+                    className="amount"
+                    aria-label="Black border thickness"
+                    min={0.01}
+                    max={1}
+                    step={0.01}
+                    value={style.film.weight}
+                    onChange={(e) => setFilm({ weight: +e.target.value })}
+                  />
+                  <span className="zoom-val" aria-hidden="true">
+                    {Math.round(style.film.weight * 100)}%
+                  </span>
                 </>
               )}
               <button className="primary done" onClick={() => setStyleOpen(false)}>
