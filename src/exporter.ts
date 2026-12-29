@@ -120,7 +120,7 @@ function develop(kit: Kit, s: SlotState, effect: Effect, src: NonNullable<SlotSo
   }
   const d = src.cropped ? { x: 0, y: 0, w, h } : mediaRect({ x: 0, y: 0, w, h }, s.media!.w, s.media!.h, s.t);
   ctx.drawImage(src.src, d.x, d.y, d.w, d.h);
-  const out = kit.lab?.develop(c, { w, h, unit: k, amount: effect.amount, seed: filmSeed(s.media!.id, 0), frame });
+  const out = kit.lab?.develop(c, { w, h, unit: k, recipe: effect.id, amount: effect.amount, seed: filmSeed(s.media!.id, 0), frame });
   // Exporting without the effect that was asked for would only show once the file is saved: say so now.
   if (!out) throw new Error("This device's graphics couldn't apply the film effect. Turn it off and try again.");
   return { out, w, h };
