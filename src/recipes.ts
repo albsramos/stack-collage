@@ -26,19 +26,19 @@ export interface Simulation {
 
 /** Matched by eye to how each simulation looks: Fujifilm doesn't publish theirs. */
 const SIMULATIONS = {
-  // Classic Negative: firm contrast and held-back colour. Shadows lean cool and green, highlights warm. Reds go deep,
-  // foliage goes muted and a little yellow, and skies lean cyan.
+  // Classic Negative: firm contrast and held-back colour. Shadows lean cool and green, highlights warm. Reds go
+  // to terracotta, foliage goes muted and a little blue, and skies go dusty.
   classicNegative: {
     contrast: 1.12,
     shadowTint: [-0.010, 0.004, 0.006],
     highlightTint: [0.010, 0.002, -0.014],
     bands: {
-      red: { hue: 2, sat: 0.88, lum: 0.96 },
-      yellow: { hue: -5, sat: 0.92, lum: 1.0 },
-      green: { hue: -8, sat: 0.72, lum: 0.95 },
-      cyan: { hue: -5, sat: 0.80, lum: 0.96 },
-      blue: { hue: -10, sat: 0.82, lum: 0.95 },
-      magenta: { hue: 4, sat: 0.85, lum: 0.97 },
+      red: { hue: 2, sat: 0.78, lum: 0.98 },
+      yellow: { hue: -3, sat: 0.74, lum: 0.98 },
+      green: { hue: 5, sat: 0.60, lum: 0.95 },
+      cyan: { hue: 6, sat: 0.66, lum: 0.96 },
+      blue: { hue: -4, sat: 0.70, lum: 0.95 },
+      magenta: { hue: 4, sat: 0.72, lum: 0.97 },
     },
   },
 } satisfies Record<string, Simulation>;
@@ -62,16 +62,17 @@ export interface Recipe {
 }
 
 export const RECIPES = [
+  // Fuji X Weekly's Fujicolor 100 Gold: https://fujixweekly.com/2022/11/29/fujifilm-x100v-x-trans-iv-film-simulation-recipe-fujicolor-100-gold/
   {
     id: 'gold100',
     label: '100 Gold',
     simulation: 'classicNegative',
-    exposure: 0.08,
-    wb: { red: 2, blue: -4 },
-    highlight: -1,
-    shadow: -1,
-    color: 2,
-    grain: 0,
+    exposure: 0.2,
+    wb: { red: 4, blue: -5 },
+    highlight: -2,
+    shadow: 1,
+    color: 3,
+    grain: 0, // the recipe says strong; left out to keep it clean
   },
 ] as const satisfies readonly Recipe[];
 
