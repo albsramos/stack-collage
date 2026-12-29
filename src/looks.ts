@@ -4,6 +4,7 @@
 // The editor builds both pickers from these lists.
 
 import type { FilmBorder } from './film';
+import { RECIPES, type RecipeId } from './recipes';
 
 export type StyleId = 'default' | 'film';
 
@@ -24,10 +25,9 @@ export interface StackStyle {
   };
 }
 
-export type EffectId = 'film';
-
-/** The pickable effects; "None" is no effect at all. Each is drawn by `develop` in filmlook.ts. */
-export const EFFECTS: { id: EffectId; label: string }[] = [{ id: 'film', label: 'Film' }];
+/** An effect is a film recipe. The pickable ones, "None" aside, are the list in recipes.ts. */
+export type EffectId = RecipeId;
+export const EFFECTS: readonly { id: EffectId; label: string }[] = RECIPES;
 
 /** An effect on one photo or clip. */
 export interface Effect {
@@ -36,6 +36,6 @@ export interface Effect {
   amount: number;
 }
 
-export const DEFAULT_AMOUNT = 0.85;
+export const DEFAULT_AMOUNT = 1;
 
 export const DEFAULT_WEIGHT = 0.5;

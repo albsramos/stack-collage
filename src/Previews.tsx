@@ -186,7 +186,7 @@ export function EffectView(p: {
     ctx.drawImage(el, d.x, d.y, d.w, d.h);
     lab ??= openFilmLab();
     const frame = video ? Math.round(video.currentTime * 30) : 0;
-    const out = lab.develop(bench, { w, h, unit: k, amount: effect.amount, seed: filmSeed(media.id, 0), frame });
+    const out = lab.develop(bench, { w, h, unit: k, recipe: effect.id, amount: effect.amount, seed: filmSeed(media.id, 0), frame });
     if (!out) return; // no GPU: the plain picture shows
     if (c.width !== w || c.height !== h) {
       c.width = w;

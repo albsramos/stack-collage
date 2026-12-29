@@ -51,7 +51,9 @@
 
 **Effects** are for one photo or video. Tap it, then ✦ in its action bar. **All** gives every card the same one.
 
-- **Film:** colour negative film, modelled in the order it happens: halation (the red glow around bright light), dye layers that overlap and answer light differently (cream highlights, olive shadows, a soft roll-off instead of clipped white), denser colour, and grain that's strongest in the midtones and new on every video frame. A slider sets how much.
+- **100 Gold:** a clean, warm Fujifilm look, after Fuji X Weekly's [Fujicolor 100 Gold](https://fujixweekly.com/2022/11/29/fujifilm-x100v-x-trans-iv-film-simulation-recipe-fujicolor-100-gold/) recipe: Classic Negative colour, golden light, muted greens, and no grain. A slider sets how much.
+
+Each effect is a recipe in `src/recipes.ts`, written with the camera's own settings (film simulation, white balance shift, highlight, shadow, colour, grain). Add an entry there and it's in the app.
 
 ## Trim a clip
 
@@ -115,7 +117,8 @@ Built with Vite, React and TypeScript, `vite-plugin-pwa` for offline and install
 | `src/layout.ts` | format sizes, slot geometry, pan and zoom math, shared by preview and export so the preview is exact |
 | `src/film.ts` | film frames, generated from a seed; the preview and the exporter share the drawing code |
 | `src/looks.ts` | the lists behind both pickers: styles (whole stack) and effects (one photo) |
-| `src/filmlook.ts` | the film effect: one GPU shader for the preview and the export |
+| `src/recipes.ts` | the film recipes behind the effects, as plain settings: add new looks here |
+| `src/filmlook.ts` | draws any recipe: one GPU shader for the preview and the export |
 | `src/media.ts` | loading photos and videos (dimensions, rotation, duration, audio) |
 | `src/exporter.ts` | canvas rendering, MP4 encoding, save and share |
 | `src/Trimmer.tsx`, `src/trim.ts` | the clip trimmer, and the trim math shared with export |

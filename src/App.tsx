@@ -970,7 +970,7 @@ export default function App() {
         ) : sel?.media && selected !== null && tool?.kind === 'effect' && sel.media.id === tool.id ? (
           <div className="tools" key="effect">
             <div className="slot-a">
-              <div className="seg fill" role="group" aria-label={`Effect on this ${sel.media.kind === 'video' ? 'video' : 'photo'}`}>
+              <div className="seg fill effects" role="group" aria-label={`Effect on this ${sel.media.kind === 'video' ? 'video' : 'photo'}`}>
                 <span className="seg-label" aria-hidden="true">
                   Effect
                 </span>
