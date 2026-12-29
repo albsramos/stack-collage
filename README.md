@@ -51,7 +51,7 @@
 
 **Effects** are for one photo or video. Tap it, then ✦ in its action bar. **All** gives every card the same one.
 
-- **100 Gold:** a clean, warm Fujifilm look, after Fuji X Weekly's [Fujicolor 100 Gold](https://fujixweekly.com/2022/11/29/fujifilm-x100v-x-trans-iv-film-simulation-recipe-fujicolor-100-gold/) recipe: Classic Negative colour, golden light, muted greens, and no grain. A slider sets how much.
+- **100 Gold:** a clean, warm Fujifilm look, after Fuji X Weekly's [Fujicolor 100 Gold](https://fujixweekly.com/2022/11/29/fujifilm-x100v-x-trans-iv-film-simulation-recipe-fujicolor-100-gold/) recipe: Classic Negative colour, golden light, muted greens, and only a trace of grain. A slider sets how much.
 
 Each effect is a recipe in `src/recipes.ts`, written with the camera's own settings (film simulation, white balance shift, highlight, shadow, colour, grain). Add an entry there and it's in the app.
 

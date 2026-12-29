@@ -57,7 +57,7 @@ export interface Recipe {
   shadow: number;
   /** Colour, -4…4. */
   color: number;
-  /** 0 none, 1 weak, 2 strong. */
+  /** 0 none, 1 weak, 2 strong. In between is fine: 0.5 is barely there. */
   grain: number;
 }
 
@@ -72,7 +72,7 @@ export const RECIPES = [
     highlight: -2,
     shadow: 1,
     color: 3,
-    grain: 0, // the recipe says strong; left out to keep it clean
+    grain: 0.5, // the recipe says strong; a trace is enough to keep it clean
   },
 ] as const satisfies readonly Recipe[];
 
